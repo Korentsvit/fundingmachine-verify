@@ -27,8 +27,8 @@ defaults:
 jobs:
   suite:
     runs-on: ubuntu-24.04
-    # 25: mempool.space answers this runner at 6 to 10 s a request (2026-11-29), so the live step's header fetch
-    # can take 15 minutes alone (docs/decisions.d/2026-11-30-verify-suite-timeout.md)
+    # 25: some of mempool.space's addresses drop this runner's connections, and each costs the fetch's timeout
+    # before the next is tried (docs/decisions.d/2026-11-30-verify-suite-timeout.md, 2026-12-05-verify-header-fetch-timeout.md)
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1, node24

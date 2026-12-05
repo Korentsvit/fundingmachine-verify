@@ -102,3 +102,27 @@ def test_each_retry_is_told_on_stderr(capsys):
     assert got == BODY
     err = capsys.readouterr().err.splitlines()
     assert [line.split(": ", 1)[1] for line in err] == ["HTTP 429; try 2 of 5 in 7 s", "HTTP 502; try 3 of 5 in 4 s"]
+
+
+def test_each_request_waits_at_most_eight_seconds_a_connection(monkeypatch):
+    """An explorer's name can stand for several addresses, tried in turn; one that drops the connection costs the
+    timeout before the next is tried, so the timeout is short (mempool.space from GitHub's runners, 5 December)."""
+    seen = []
+
+    class R:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return BODY.encode()
+
+    def urlopen(url, timeout=None):
+        seen.append(timeout)
+        return R()
+
+    monkeypatch.setattr(hd.urllib.request, "urlopen", urlopen)
+    assert hd.get("https://a.example/api/blocks/840000") == BODY
+    assert seen == [8.0]
