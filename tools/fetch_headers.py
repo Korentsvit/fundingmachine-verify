@@ -53,6 +53,10 @@ class Stopped(HeaderFetchError):
 
 
 RETRY_AFTER_MAX = 60.0
+# Seconds for each connection attempt and each read. An explorer's name can stand for several addresses, tried in
+# turn, and one that drops a runner's connections costs this much per address before the next is tried; the answers
+# here are a few kilobytes and come in well under a second.
+TIMEOUT = 8.0
 
 
 def get(url: str, tries: int = 5, wait: float = 2.0, sleep=time.sleep) -> str:
@@ -62,7 +66,7 @@ def get(url: str, tries: int = 5, wait: float = 2.0, sleep=time.sleep) -> str:
     answer stops at once. Each retry is told on stderr, so a slow run shows why it is slow."""
     for attempt in range(1, tries + 1):
         try:
-            with urllib.request.urlopen(url, timeout=30) as r:
+            with urllib.request.urlopen(url, timeout=TIMEOUT) as r:
                 return r.read().decode("ascii").strip()
         except urllib.error.HTTPError as e:
             if not (e.code in (408, 429) or e.code >= 500) or attempt == tries:
