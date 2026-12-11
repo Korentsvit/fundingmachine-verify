@@ -4,7 +4,8 @@ name: conformance
 # (docs/CONFORMANCE.md), with the Provenance Ledger conformance suite's rule pairs (CS-22) among them,
 # this repository's nine and the Ledger suite's own 86 (fixtures/ledger-conformance/), run in process
 # and through the harness a third party uses; then the Ledger suite's two live cases (CS-42, CS-43)
-# on its public anchors mirror at its current head, with headers from two explorers. The run keeps
+# on its public anchors mirror at its current head, with headers from two explorers (a height the
+# newest filed anchor verdict already holds is taken from its headers.txt). The run keeps
 # the scoreboard's figures for its commit (artifact scoreboard-figures), for a release's
 # scoreboard-manifest.json to read.
 
@@ -46,7 +47,10 @@ jobs:
         run: |
           git clone --quiet https://github.com/Korentsvit/fundingmachine-anchors "$RUNNER_TEMP/mirror"
           git -C "$RUNNER_TEMP/mirror" log -1 --format='mirror at %H, %cI' | tee "$RUNNER_TEMP/live.txt"
-          python tools/fetch_headers.py "$RUNNER_TEMP/mirror/anchors" "$RUNNER_TEMP/headers.txt" | tee -a "$RUNNER_TEMP/live.txt"
+          # heights the newest filed verdict holds come from its headers.txt; only newer ones are fetched
+          known=$(ls -d verdicts/ledger-anchors/*/headers.txt 2>/dev/null | sort | tail -n 1)
+          python tools/fetch_headers.py "$RUNNER_TEMP/mirror/anchors" "$RUNNER_TEMP/headers.txt" ${known:+--known "$known"} \
+            | tee -a "$RUNNER_TEMP/live.txt"
           python tools/mirror_conformance.py "$RUNNER_TEMP/mirror/anchors" --headers "$RUNNER_TEMP/headers.txt" \
             --roots /etc/ssl/certs/ca-certificates.crt | tee -a "$RUNNER_TEMP/live.txt"
       - name: The filed verdicts, each certificate committed with its verdict verified again (tools/verdict_summary.py)
