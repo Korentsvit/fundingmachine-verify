@@ -1,7 +1,7 @@
 """Fetch the Bitcoin block headers a set of OpenTimestamps proofs names, from
 two explorers, and keep them only if the explorers agree.
 
-    python tools/fetch_headers.py DIR OUT [--explorer URL --explorer URL ...]
+    python tools/fetch_headers.py DIR OUT [--explorer URL --explorer URL ...] [--known HEADERS]
     python tools/fetch_headers.py CERTIFICATE OUT [...]
 
 Reads every ``*.ots`` file under DIR, or the OpenTimestamps proof inside a
@@ -15,6 +15,12 @@ bytes. OUT receives the headers as
 ``HEIGHT HEX`` lines, the sparse form ``fm-verify --headers`` reads, under
 comments naming the explorers, the time and each block's hash. Any
 disagreement stops it with exit 1 and nothing is written.
+
+With ``--known HEADERS`` (a headers file this tool wrote earlier, such as a
+filed verdict's ``headers.txt``), a height that file holds is taken from it and
+not asked for again; only the others are fetched. A block's header does not
+change once it is deep in the chain, fm-verify checks each header's proof of
+work whichever way it came, and OUT's comments say how many came from the file.
 
 The verdict still relies on the explorers: two that agree are harder to
 mislead than one, and a node of your own (``--bitcoind``) is stronger still.
@@ -198,36 +204,71 @@ def header_from_fields(block: dict) -> bytes:
     return raw
 
 
-def render(headers: dict[int, tuple[str, bytes]], explorers: tuple[str, ...], at: str) -> str:
-    lines = [f"# Bitcoin block headers fetched {at} from {' and '.join(explorers)};",
-             "# every explorer gave the same header, and each hashes to the block hash given.",
-             "# The verdict relies on these explorers for which block is at each height."]
+def known_headers(path: Path) -> dict[int, tuple[str, bytes]]:
+    """The headers in a file this tool wrote earlier, by height, each with the hash of its block."""
+    from fmverify.bitcoin import HeaderSet
+
+    found = HeaderSet.parse(path.read_text(encoding="utf-8"), name=str(path))
+    return {h: (block_hash(header.raw), header.raw) for h, header in found.headers.items()}
+
+
+def gather(wanted: list[int], explorers: tuple[str, ...] = EXPLORERS,
+           known: dict[int, tuple[str, bytes]] | None = None) -> tuple[dict[int, tuple[str, bytes]], int]:
+    """The header at each wanted height: from `known` where it holds one, else from the explorers, who must agree;
+    with how many came from `known`. With every height known, no explorer is asked."""
+    known = known or {}
+    out = {h: known[h] for h in wanted if h in known}
+    reused = len(out)
+    missing = [h for h in wanted if h not in known]
+    if missing:
+        out.update(fetch_headers(missing, explorers))
+    return out, reused
+
+
+def render(headers: dict[int, tuple[str, bytes]], explorers: tuple[str, ...], at: str,
+           known: str | None = None, reused: int = 0) -> str:
+    if reused:
+        lines = [f"# Bitcoin block headers: {reused} of these {len(headers)} taken from {known}, written earlier by",
+                 "# this tool when two explorers had agreed on them; the others, if any, fetched",
+                 f"# {at} from {' and '.join(explorers)}, where every explorer gave the same header.",
+                 "# Each hashes to the block hash given.",
+                 "# The verdict relies on these explorers for which block is at each height."]
+    else:
+        lines = [f"# Bitcoin block headers fetched {at} from {' and '.join(explorers)};",
+                 "# every explorer gave the same header, and each hashes to the block hash given.",
+                 "# The verdict relies on these explorers for which block is at each height."]
     for h, (bh, raw) in sorted(headers.items()):
         lines += [f"# {h}: block {bh}", f"{h} {raw.hex()}"]
     return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str]) -> int:
+    options = ("--explorer", "--known")
     explorers = tuple(argv[i + 1] for i, a in enumerate(argv) if a == "--explorer" and i + 1 < len(argv))
-    rest = [a for i, a in enumerate(argv) if a != "--explorer" and (i == 0 or argv[i - 1] != "--explorer")]
+    knowns = [argv[i + 1] for i, a in enumerate(argv) if a == "--known" and i + 1 < len(argv)]
+    rest = [a for i, a in enumerate(argv) if a not in options and (i == 0 or argv[i - 1] not in options)]
     explorers = explorers or EXPLORERS
-    if len(rest) != 2 or len(set(explorers)) < 2:
+    if len(rest) != 2 or len(set(explorers)) < 2 or len(knowns) > 1:
         print(__doc__, file=sys.stderr)
         return 64
     directory, out = Path(rest[0]), Path(rest[1])
+    known = knowns[0] if knowns else None
     try:
         wanted = heights(directory)
         if not wanted:
             print(f"no Bitcoin attestation in any proof under {directory}: nothing to fetch", file=sys.stderr)
             return 1
-        headers = fetch_headers(wanted, explorers)
+        headers, reused = gather(wanted, explorers, known_headers(Path(known)) if known else None)
     except (HeaderFetchError, ots.OtsError, urllib.error.URLError, TimeoutError, ConnectionError, ValueError,
-            binascii.Error, AttributeError) as exc:
+            binascii.Error, AttributeError, OSError) as exc:
         print(f"not written: {exc}", file=sys.stderr)
         return 1
     at = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out.write_text(render(headers, explorers, at), encoding="utf-8")
-    print(f"{len(headers)} headers ({', '.join(map(str, wanted))}) written to {out}; {len(explorers)} explorers agree")
+    out.write_text(render(headers, explorers, at, known, reused), encoding="utf-8")
+    fetched = len(headers) - reused
+    how = f"{reused} from {known}, {fetched} fetched" if reused else f"{fetched} fetched"
+    print(f"{len(headers)} headers ({', '.join(map(str, wanted))}) written to {out}; {how}"
+          + (f"; {len(explorers)} explorers agree" if fetched else ""))
     return 0
 
 

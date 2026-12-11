@@ -213,6 +213,51 @@ def test_a_rebuilt_header_is_the_header():
     assert hd.header_from_fields(_block(_header_840000(), 840000)) == _header_840000()
 
 
+def test_known_heights_are_taken_from_the_file_and_only_the_others_fetched(monkeypatch, tmp_path):
+    """A height a filed headers file holds is not asked for again; the explorers are asked for the rest and must
+    still agree, and the file written says how many came from where."""
+    hd = _tool("fetch_headers")
+    hdr = _header_840000()
+    explorers = ("https://a.example/api", "https://b.example/api")
+    known = tmp_path / "headers.txt"
+    known.write_text(hd.render({840000: (hd.block_hash(hdr), hdr)}, explorers, "2026-12-01T00:00:00Z"), encoding="utf-8")
+    seen = []
+
+    def urlopen(url, timeout=None):
+        seen.append(url)
+        return _Response(json.dumps([_block(hdr, int(url.rsplit("/", 1)[1]))]).encode(), {})
+
+    monkeypatch.setattr(hd.urllib.request, "urlopen", urlopen)
+    got, reused = hd.gather([840000, 840020], explorers, hd.known_headers(known))
+    assert reused == 1 and set(got) == {840000, 840020}
+    assert sorted(seen) == ["https://a.example/api/blocks/840020", "https://b.example/api/blocks/840020"]
+    text = hd.render(got, explorers, "2026-12-11T00:00:00Z", str(known), reused)
+    assert f"1 of these 2 taken from {known}" in text
+    assert HeaderSet.parse(text).headers[840000].raw == hdr
+
+
+def test_with_every_height_known_no_explorer_is_asked(monkeypatch, tmp_path):
+    hd = _tool("fetch_headers")
+    hdr = _header_840000()
+    known = tmp_path / "headers.txt"
+    known.write_text(f"840000 {hdr.hex()}\n", encoding="utf-8")
+
+    def urlopen(url, timeout=None):
+        raise AssertionError(f"asked {url}")
+
+    monkeypatch.setattr(hd.urllib.request, "urlopen", urlopen)
+    got, reused = hd.gather([840000], known=hd.known_headers(known))
+    assert reused == 1 and got[840000][1] == hdr
+
+
+def test_a_known_file_that_is_not_headers_is_refused(tmp_path):
+    hd = _tool("fetch_headers")
+    bad = tmp_path / "headers.txt"
+    bad.write_text("840000 00ff\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        hd.known_headers(bad)
+
+
 def test_a_certificates_heights_from_its_json_or_its_pdf():
     fetch_headers = _tool("fetch_headers")
     cert = FIX / "certificate"
