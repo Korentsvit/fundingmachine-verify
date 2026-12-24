@@ -1,0 +1,41 @@
+name: anchor-verdict
+
+# A dated verdict on the Ledger's public anchors mirror at its current head, made where the block explorers and the
+# Ledger's record can be reached (tools/anchor_verdict.py). It commits nothing: the run prints the verdict's directory
+# as base64 of a tar.gz between two marker lines, with its SHA-256, and a pull request files it. Whoever files it can
+# run the verdict again offline from the headers inside it.
+#
+#   gh api repos/Korentsvit/fundingmachine-verify/actions/jobs/JOB/logs | python tools/read_verdict_log.py verdicts/ledger-anchors
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verdict:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1, node24
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0, node24
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: The mirror, the headers from two explorers, and the Ledger's record
+        run: |
+          git clone --quiet https://github.com/Korentsvit/fundingmachine-anchors "$RUNNER_TEMP/mirror"
+          known=$(ls -d verdicts/ledger-anchors/*/headers.txt | sort | tail -n 1)
+          python tools/fetch_headers.py "$RUNNER_TEMP/mirror/anchors" "$RUNNER_TEMP/headers.txt" --known "$known"
+          python tools/fetch_ledger_record.py "$RUNNER_TEMP/record"
+      - name: The verdict, printed
+        run: |
+          before=$(ls verdicts/ledger-anchors)
+          python tools/anchor_verdict.py "$RUNNER_TEMP/mirror" verdicts/ledger-anchors --headers "$RUNNER_TEMP/headers.txt" \
+            --roots /etc/ssl/certs/ca-certificates.crt --record "$RUNNER_TEMP/record"
+          new=$(comm -13 <(echo "$before") <(ls verdicts/ledger-anchors))
+          tar -czf "$RUNNER_TEMP/verdict.tgz" -C verdicts/ledger-anchors "$new"
+          echo "BEGIN VERDICT $new $(sha256sum "$RUNNER_TEMP/verdict.tgz" | cut -d' ' -f1)"
+          base64 -w 4000 "$RUNNER_TEMP/verdict.tgz"
+          echo "END VERDICT"
