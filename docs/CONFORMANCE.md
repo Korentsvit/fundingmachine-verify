@@ -180,7 +180,7 @@ pull request, on main and nightly (`.github/workflows/conformance.yml`):
   and every single-rule variant (its main 8711ff9, 17 October 2026, through
   `tools/ledger_crosscheck/run.mts`).
 * **Its own pair fixtures (CS-22 as it writes it).** Since 18 October 2026 the
-  suite's fixture files are licensed Apache-2.0 (copyright NW PharmaTech Ltd),
+  suite's fixture files are licensed Apache-2.0 (copyright FundingMachine Ltd),
   and its 88 pair files are under `fixtures/ledger-conformance/`, unchanged
   from the Ledger's `docs/validation/conformance/fixtures/` at e64f356, with
   their LICENSE and a README naming the source. `fm-verify conformance` runs

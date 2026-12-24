@@ -9,13 +9,15 @@
 * **Source.** `docs/validation/conformance/fixtures/` of the repository
   Korentsvit/fundingmachine-ledger, at commit
   `e64f3568f3dcddd22eec4e4c6096212987fb5976` (its main, 20 October 2026).
-  * `LICENSE` and every file under `ledger-event/` are copied unchanged, byte
-    for byte the files at that commit.
+  * Every file under `ledger-event/` is copied unchanged, byte for byte the
+    file at that commit. `LICENSE` is byte for byte the Ledger's at its
+    commit 414d427 (8 November 2026), which names FundingMachine Ltd as the
+    holder, after counsel's ruling 14 of 31 October.
   * 86 were first copied from its main 0e5d016 (18 October). They are
     unchanged at e64f356, which adds the two pairs of its finding F-14:
     `session_unknown` with `key_mismatch`, and with `bad_signature`.
   * This README is fundingmachine-verify's own.
-* **Licence.** Copyright 2026 NW PharmaTech Ltd, licensed under the Apache
+* **Licence.** Copyright 2026 FundingMachine Ltd, licensed under the Apache
   License, Version 2.0. [`LICENSE`](LICENSE) gives the licence and its
   scope.
   * The licence is the owner's decision of 18 October 2026, recorded in the

@@ -62,7 +62,7 @@ def test_the_prefix_holds_the_release_its_licence_attribution_manifest_and_sums(
     assert all(blob_release.sha256(out / n) == d for n, d in sums.items())
     assert (out / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes()
     text = (out / "ATTRIBUTION.txt").read_text(encoding="utf-8")
-    assert "Apache License, Version 2.0" in text and "NW PharmaTech Ltd" in text and COMMIT in text
+    assert "Apache License, Version 2.0" in text and text.count("Copyright 2026 FundingMachine Ltd") == 2 and COMMIT in text
 
 
 def test_the_same_release_gives_the_same_bytes(tmp_path):

@@ -178,7 +178,7 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
 // The certificate check and the anchor timeline (docs/HOSTED_PAGE.md, section 12). The verifier runs here, under
 // Pyodide, from this page's own origin. Fetched from elsewhere: the block headers, once the reader presses Check.
 import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable, installLine,
-  listSection, loadVerifier, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
+  listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
 
 // A link to the anchors page from before this page took its address.
 const asked = new URLSearchParams(location.search).get("commit") || "";
@@ -405,7 +405,6 @@ async function render(verdict, x) {
   out.scrollIntoView();
 }
 
-const quote = (name) => (/^[A-Za-z0-9._-]+$/.test(name) ? name : `'${name.replace(/'/g, "'\\''")}'`);
 $("check").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   $("log").replaceChildren();
@@ -642,6 +641,9 @@ $("fig-table").addEventListener("toggle", () => {
 draw();
 choose(null);
 light = ringAnchor;
+// A link to one light, /?at=2026-10-17T18:00:00.000Z#timeline: the time an anchor was made, or an hour's start.
+const linked = lights.find((a) => a.at === new URLSearchParams(location.search).get("at"));
+if (linked) { choose(linked); $("timeline").scrollIntoView(); }
 let seenWidth = $("plot").clientWidth;
 new ResizeObserver(() => { const w = $("plot").clientWidth; if (w !== seenWidth) { seenWidth = w; draw(); } }).observe($("plot"));
 </script>

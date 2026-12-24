@@ -1,0 +1,45 @@
+name: page-live
+
+# verify.fundingmachine.ai as a visitor meets it (docs/HOSTED_PAGE.md, section 12.6): the served pages in Chrome with
+# the real block explorers, GitHub and the Ledger's record, by hand after a deploy and once a day. It publishes nothing.
+
+on:
+  schedule:
+    - cron: "41 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1, node24
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0, node24
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: The served pages, in Chrome
+        run: |
+          mkdir -p "$RUNNER_TEMP/node" "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/node"
+          npm init -y > /dev/null
+          npm install --silent playwright-core@1.56.1
+          cp "$GITHUB_WORKSPACE/tools/pyodide/page/live.mjs" .
+          node live.mjs https://verify.fundingmachine.ai "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1, node24
+        if: always()
+        with:
+          name: page-live
+          path: ${{ runner.temp }}/out
+          if-no-files-found: ignore
+  release-secret:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Whether the next release's public copy can be written (gate/README.md, The public release location)
+        env:
+          TOKEN: ${{ secrets.CAPITAL_GRAPH_BLOB_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "CAPITAL_GRAPH_BLOB_TOKEN is set"; else echo "::warning::CAPITAL_GRAPH_BLOB_TOKEN is not set"; fi

@@ -42,7 +42,7 @@ OWN = ("LICENSE", "ATTRIBUTION.txt", "manifest.json", "SHA256SUMS")
 THIRD_PARTY = [
     ("fm-verify-fixtures-{version}.tar, under fm-verify-fixtures-{version}/ledger-conformance/",
      "The Provenance Ledger conformance suite's pair fixtures, from the repository Korentsvit/fundingmachine-ledger, "
-     "docs/validation/conformance/fixtures/. Copyright 2026 NW PharmaTech Ltd, licensed under the Apache License, "
+     "docs/validation/conformance/fixtures/. Copyright 2026 FundingMachine Ltd, licensed under the Apache License, "
      "Version 2.0; their LICENSE is inside the archive beside them."),
 ]
 
@@ -63,7 +63,7 @@ def read_sums(path: Path) -> dict[str, str]:
 def attribution(version: str, tag: str, commit: str) -> str:
     lines = [f"fm-verify {version}", "",
              f"Source: tag {tag} of {SOURCE}, commit {commit}.",
-             "Licence: Apache License, Version 2.0 (LICENSE, beside this file).", "",
+             "Copyright 2026 FundingMachine Ltd. Licence: Apache License, Version 2.0 (LICENSE, beside this file).", "",
              "Third-party material in this release:"]
     for where, what in THIRD_PARTY:
         lines += [f"* {where.format(version=version)}:", f"  {what}"]

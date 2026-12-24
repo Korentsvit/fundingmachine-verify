@@ -170,6 +170,13 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     want(wide.w <= viewport.width, `the page is ${wide.w} pixels wide: ${wide.by}`);
   }, { viewport });
 }
+const hour = timeline.anchors.find((a) => a.kind === "hour");
+await run("a link to one light opens the page at it", async ({ page, want }) => {
+  await ready(page);
+  const at = await page.textContent("#fig-read");
+  want(at.startsWith("The hour that closed at") && at.includes(`block ${hour.height},`), at);
+  want(await page.evaluate(() => document.getElementById("timeline").getBoundingClientRect().top < innerHeight), "the timeline is not in view");
+}, { query: `?at=${hour.at}#timeline` });
 await run("an old link to the anchors page goes on to it", async ({ page, want }) => {
   await page.waitForURL(/anchors\.html/);
   want(page.url() === `${origin}/anchors.html?commit=${timeline.commit}`, page.url());

@@ -541,6 +541,10 @@ writes from the newest verdict filed under `verdicts/ledger-anchors/`:
 * Every light can be read by pointer, by arrow key and in a table.
 * Under the figure, "What these numbers count" says what each number counts,
   what it does not, and where it comes from.
+* `/?at=TIME#timeline` opens the page at one light, by its `at` in
+  `anchors.json`: an anchor's time, or an hour's start.
+* `anchors.json` is readable from any site (`Access-Control-Allow-Origin: *`
+  on every path; the files are public and the site sets no cookie).
 * When a valid certificate's anchored root is one of the lights, the page
   rings it.
 
@@ -567,3 +571,9 @@ section 11.6 and under the same policy. It checks:
   key and listed, with no sideways scrolling;
 * section 8's conformance suite, and the `record-certificate` kind, through
   the verifier the page loaded: every case's outcome and failing checks.
+
+`page-live.yml` runs the served address the same way with nothing stood in
+for (`tools/pyodide/page/live.mjs`), by hand after a deploy and once a day:
+the public example against the real explorers, the timeline against
+`anchors.json`, and every anchor of the mirror at the anchors page's own
+commit with the Ledger's record compared.
