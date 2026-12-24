@@ -1,0 +1,227 @@
+// Runs the certificate page (page/index.html, built by tools/build_page.py) in a real browser, served with the Content
+// Security Policy the build wrote: a reader's own path through it on the two public record certificates and the
+// fixtures, the hand-over from the Ledger's page, the timeline, and then every conformance case of docs/HOSTED_PAGE.md
+// section 12.6 through the verifier the page loaded. With playwright-core installed:
+//
+//   node certificate.mjs SITE REPO [chrome executable]
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { answerExplorers, headersOf, serve } from "./site.mjs";
+
+const [site, repo, chrome] = process.argv.slice(2);
+const { server, origin } = await serve(site);
+const real = join(repo, "verdicts", "certificates", "2026-10-17T2110Z");
+const heights = headersOf(join(real, "headers.txt"), join(repo, "verdicts", "certificates", "2026-10-17T2305Z", "headers.txt"));
+const fixture = (...p) => join(repo, "fixtures", ...p);
+const timeline = JSON.parse(readFileSync(join(site, "anchors.json"), "utf8"));
+const file = (name, buffer) => ({ name, mimeType: "application/octet-stream", buffer });
+const real_json = readFileSync(join(real, "certificate.json"));
+const real_sig = file("certificate.sig", readFileSync(join(real, "certificate.sig")));
+
+const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
+let failed = 0;
+function watch(page, refused) {
+  page.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) refused.push(`policy: ${m.text().slice(0, 200)}`); });
+  page.on("pageerror", (e) => refused.push(`page error: ${String(e).slice(0, 200)}`));
+}
+const ready = (page) => page.waitForFunction(() => document.getElementById("go").textContent === "Check"
+  && document.querySelector("#plot svg"), null, { timeout: 180000 });
+async function check(page) {
+  await page.click("#go");
+  await page.waitForFunction(() => window.VERDICT, null, { timeout: 120000 });
+  return page.evaluate(() => ({ v: window.VERDICT, text: document.getElementById("result").innerText,
+    steps: [...document.querySelectorAll(".steps > li")].map((li) => li.className),
+    frame: !!document.querySelector("#result iframe[sandbox='']") }));
+}
+async function run(name, act, { alter = {}, viewport, query = "" } = {}) {
+  const context = await browser.newContext(viewport ? { viewport } : {});
+  const page = await context.newPage();
+  const problems = [];
+  const asked = new Set();
+  const want = (ok, text) => { if (!ok) problems.push(text); };
+  watch(page, problems);
+  page.on("request", (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && u.origin !== origin) asked.add(u.host); });
+  await answerExplorers(page, heights, asked, alter);
+  try {
+    await page.goto(`${origin}/${query}`);
+    await act({ page, context, want, asked });
+  } catch (e) { problems.push(String(e).slice(0, 400)); }
+  await context.close();
+  failed += problems.length;
+  console.log(problems.length ? `FAIL ${name}\n  ${problems.join("\n  ")}` : `ok   ${name}`);
+}
+const ALL = "none holds holds holds holds holds none";
+
+await run("the public example, as a visitor checks it", async ({ page, want, asked }) => {
+  await ready(page);
+  want(asked.size === 0, `asked ${[...asked]} before the reader pressed Check`);
+  await page.click("#example");
+  await page.waitForSelector("#given-certificate:not([hidden])");
+  const r = await check(page);
+  want(r.v.outcome === "valid", `outcome ${r.v.outcome || r.v.error}, expected valid`);
+  want(r.steps.join(" ") === ALL, `steps ${r.steps.join(" ")}, expected ${ALL}`);
+  for (const s of ["VALID", "Relied on", "Does not establish", "it does not detect AI", "Compare it with a key", "fm-verify record-certificate certificate.pdf"]) {
+    want(r.text.includes(s), `the result does not say: ${s}`);
+  }
+  want(r.frame, "no sandboxed report frame");
+  want([...asked].sort().join() === "blockstream.info,mempool.space", `asked ${[...asked]}`);
+  want((await page.textContent("#fig-read")).startsWith("The certificate you checked rests on this light. The hour that closed at 17 Oct 2026, 19:00 UTC"), "its anchor is not ringed in the timeline");
+});
+await run("the JSON form with its signature", async ({ page, want }) => {
+  await ready(page);
+  await page.setInputFiles("#certificate", file("certificate.json", real_json));
+  let r = await check(page);
+  want(/Add certificate\.sig/.test(r.v.error || "") && r.text.includes("Could not check"), "a missing signature file is not asked for");
+  await page.setInputFiles("#signature", real_sig);
+  r = await check(page);
+  want(r.v.outcome === "valid", `outcome ${r.v.outcome || r.v.error}, expected valid`);
+});
+await run("one figure changed after signing: invalid, at the signature", async ({ page, want }) => {
+  const changed = real_json.toString("utf8").replace('"events":26', '"events":27');
+  want(changed !== real_json.toString("utf8"), "nothing was changed");
+  await ready(page);
+  await page.setInputFiles("#certificate", file("certificate.json", Buffer.from(changed)));
+  await page.setInputFiles("#signature", real_sig);
+  const r = await check(page);
+  want(r.v.outcome === "invalid", `outcome ${r.v.outcome || r.v.error}, expected invalid`);
+  want(r.steps[1] === "fails" && r.text.includes("This link does not hold"), `steps ${r.steps.join(" ")}`);
+});
+await run("one explorer gives another block's header: invalid", async ({ page, want }) => {
+  await ready(page);
+  await page.click("#example");
+  await page.waitForSelector("#given-certificate:not([hidden])");
+  const r = await check(page);
+  want(r.v.outcome === "invalid" && r.steps[5] === "fails", `outcome ${r.v.outcome || r.v.error}, steps ${r.steps.join(" ")}`);
+}, { alter: { headerHost: "blockstream.info", headerHeight: "971901" } });
+await run("a certificate with no root yet: valid, and plain that nothing outside dates it; then another document", async ({ page, want, asked }) => {
+  await ready(page);
+  await page.setInputFiles("#certificate", fixture("certificate", "valid-no-root-yet", "certificate.json"));
+  await page.setInputFiles("#document", fixture("certificate", "valid-no-root-yet", "exported.txt"));
+  let r = await check(page);
+  want(r.v.outcome === "valid", `outcome ${r.v.outcome || r.v.error}, expected valid`);
+  want(r.text.includes("Nothing outside the issuer fixes this certificate's time yet"), "it does not say that nothing outside dates it");
+  want(r.steps.join(" ") === "holds holds none none none none none", `steps ${r.steps.join(" ")}`);
+  want(asked.size === 0, `asked ${[...asked]} for a certificate that names no block`);
+  await page.setInputFiles("#document", file("another.txt", Buffer.from("another document")));
+  r = await check(page);
+  want(r.v.outcome === "invalid" && r.steps[0] === "fails", `another document: ${r.v.outcome || r.v.error}, steps ${r.steps.join(" ")}`);
+});
+await run("a file that is no certificate: invalid or could not check, never valid", async ({ page, want }) => {
+  await ready(page);
+  await page.setInputFiles("#certificate", file("letter.pdf", Buffer.from("%PDF-1.4 a letter")));
+  const r = await check(page);
+  want(r.v.outcome !== "valid", "a letter is valid");
+});
+
+// The hand-over: a page of the named origin, and one of another, each opens this page and posts the same files.
+for (const [host, accepted] of [["api.fundingmachine.ai", true], ["api.fundingmachine.ai.example.com", false]]) {
+  await run(`handed over by ${host}: ${accepted ? "taken, and checked once the reader asks" : "refused"}`, async ({ context, want }) => {
+    const opener = await context.newPage();
+    const bytes = [...readFileSync(join(real, "certificate.pdf"))];
+    await context.route(`https://${host}/**`, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>opener</title>" }));
+    await opener.goto(`https://${host}/`);
+    const [popup] = await Promise.all([context.waitForEvent("page"), opener.evaluate(([url, data]) => {
+      window.SAID = [];
+      const post = (w) => w.postMessage({ fm: "fm-verify/handoff", version: 1, files: [{ role: "certificate", name: "ours.pdf", bytes: new Uint8Array(data).buffer }] }, new URL(url).origin);
+      window.addEventListener("message", (e) => { window.SAID.push(e.data); if (e.data.fm === "fm-verify/ready") post(e.source); });
+      const w = window.open(`${url}/#check`);
+      window.again = () => post(w);
+    }, [origin, bytes])]);
+    await answerExplorers(popup, heights, new Set());
+    await ready(popup);
+    if (!accepted) await opener.evaluate(() => window.again());
+    await popup.waitForTimeout(500);
+    const taken = await popup.evaluate(() => document.getElementById("given-certificate").textContent);
+    want(taken.startsWith("ours.pdf") === accepted, `the certificate field says "${taken}"`);
+    want(await popup.evaluate(() => window.VERDICT === undefined), "checked before the reader pressed Check");
+    want((await opener.evaluate(() => window.SAID.length)) === (accepted ? 1 : 0), "the opener heard more or less than 'ready'");
+    if (accepted) want((await check(popup)).v.outcome === "valid", "the handed certificate is not valid");
+  });
+}
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  await run(`the timeline at ${viewport.width} pixels: every anchor, still, played and listed; no sideways scrolling`, async ({ page, want }) => {
+    await ready(page);
+    const n = timeline.anchors.length;
+    const lights = () => page.evaluate(() => [...document.querySelectorAll("#plot [data-light]")].filter((c) => c.getAttribute("visibility") !== "hidden").length);
+    want(await lights() === n, `${await lights()} lights drawn, ${n} anchors`);
+    const of = (kind) => timeline.anchors.filter((a) => a.kind === kind).length;
+    want((await page.textContent("#fig-sum")).includes(`: ${of("records")} anchors of records and ${of("hour")} certificate hours`), await page.textContent("#fig-sum"));
+    await page.click("[data-mode=wait]");
+    want(await lights() === n, "the wait view does not draw every anchor");
+    await page.fill("#day", "0");
+    const day0 = timeline.anchors.filter((a) => a.at.slice(0, 10) === timeline.anchors[0].at.slice(0, 10)).length;
+    want(await lights() === day0, `${await lights()} lights on the first day, ${day0} anchors`);
+    await page.fill("#day", await page.getAttribute("#day", "max"));
+    await page.click("#play");
+    await page.waitForFunction(() => document.getElementById("play").textContent === "Play the days", null, { timeout: 60000 });
+    want(await lights() === n, "played to the end, some anchors are missing");
+    await page.focus("#plot svg");
+    await page.keyboard.press("ArrowLeft");
+    want((await page.textContent("#fig-read")).startsWith("Anchor of "), "the arrow keys read no anchor");
+    await page.click("#fig-table summary");
+    await page.waitForSelector("#fig-table tbody tr");
+    want(await page.locator("#fig-table tbody tr").count() === n, "the table does not list every anchor");
+    await page.click("#example");
+    await page.waitForSelector("#given-certificate:not([hidden])");
+    want((await check(page)).v.outcome === "valid", "not valid");
+    const wide = await page.evaluate(() => ({ w: document.documentElement.scrollWidth, by: [...document.querySelectorAll("body *")]
+      .filter((e) => e.getBoundingClientRect().right > innerWidth + 1 && !e.closest(".scroll")).slice(0, 3).map((e) => `${e.tagName}.${e.className}`) }));
+    want(wide.w <= viewport.width, `the page is ${wide.w} pixels wide: ${wide.by}`);
+  }, { viewport });
+}
+await run("an old link to the anchors page goes on to it", async ({ page, want }) => {
+  await page.waitForURL(/anchors\.html/);
+  want(page.url() === `${origin}/anchors.html?commit=${timeline.commit}`, page.url());
+}, { query: `?commit=${timeline.commit}` });
+
+// The conformance cases, each as the request the page would make, through the verifier the page loaded.
+const b64 = (p) => readFileSync(p).toString("base64");
+const pem = (p) => { const d = readFileSync(p); return d.includes("-----BEGIN") ? d.toString("ascii") : `-----BEGIN X509 CRL-----\n${d.toString("base64").replace(/.{64}/g, "$&\n")}\n-----END X509 CRL-----\n`; };
+const events = (p) => { const d = JSON.parse(readFileSync(p, "utf8")); return Array.isArray(d) ? d : d.events; };
+function request(kind, dir, exp) {
+  const at = (p) => join(dir, p);
+  const req = { kind, network: exp.network || "mainnet",
+    headers: [...(exp.headers_chain || []).map((h) => ({ kind: "chain", data: b64(at(h.path)), start: h.start || 0 })),
+      ...(exp.headers || []).map((h) => ({ kind: "sparse", text: readFileSync(at(h), "utf8") }))],
+    roots: (exp.roots || []).map((p) => readFileSync(at(p), "ascii")), chain: (exp.chain || []).map((p) => readFileSync(at(p), "ascii")),
+    crls: (exp.crls || []).map((p) => pem(at(p))) };
+  if (kind === "ots") req.proof = b64(at("proof.ots"));
+  if (kind === "rfc3161") req.token = b64(at("token.tsr"));
+  if (kind !== "record-certificate" && exp.file) req.file = b64(at(exp.file));
+  if (/certificate/.test(kind)) {
+    const name = exp.certificate || "certificate.json";
+    req.certificate_file = b64(at(name));
+    if (kind === "record-certificate" && name.endsWith(".json") && existsSync(at("certificate.sig"))) req.signature = b64(at("certificate.sig"));
+    if (exp.events) req.events = events(at(exp.events));
+    if (exp.index) req.index = JSON.parse(readFileSync(at(exp.index), "utf8"));
+  }
+  if (kind === "chain") {
+    req.events = events(at("events.json"));
+    if (exp.disclosure) req.disclosure = JSON.parse(readFileSync(at(exp.disclosure), "utf8"));
+  }
+  return req;
+}
+{
+  const page = await browser.newPage();
+  const problems = [];
+  watch(page, problems);
+  await page.goto(`${origin}/`);
+  await ready(page);
+  let n = 0;
+  for (const kind of ["certificate", "record-certificate", "ots", "rfc3161", "chain"]) for (const c of readdirSync(fixture(kind)).sort()) {
+    const dir = fixture(kind, c);
+    if (!existsSync(join(dir, "expected.json"))) continue;
+    const exp = JSON.parse(readFileSync(join(dir, "expected.json"), "utf8"));
+    const v = await page.evaluate((r) => window.verifyJson(r), request(kind, dir, exp));
+    const failing = (v.checks || []).filter((x) => x.status === "fail").map((x) => x.id);
+    if (v.outcome !== exp.outcome) problems.push(`${kind}/${c}: ${v.outcome || v.error}, expected ${exp.outcome}`);
+    else if (failing.join() !== (exp.failing || []).join()) problems.push(`${kind}/${c}: failing ${failing}, expected ${exp.failing || "none"}`);
+    n += 1;
+  }
+  failed += problems.length;
+  console.log(problems.length ? `FAIL the conformance cases\n  ${problems.join("\n  ")}` : `ok   ${n} conformance cases, through the page`);
+}
+await browser.close();
+server.close();
+process.exit(failed ? 1 : 0);

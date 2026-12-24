@@ -1,6 +1,6 @@
 name: deploy-page
 
-# The owner's release of the anchors page (docs/HOSTED_PAGE.md, section 11.7) to verify.fundingmachine.ai, through the
+# The owner's release of the verifier's pages (docs/HOSTED_PAGE.md, section 11.7) to verify.fundingmachine.ai, through the
 # two-key gate (gate/README.md, path `page`). Run by hand from main with the name of a gate record and the commit it
 # keys: the job `gate` reads gate/records/<release>.json from main and stops unless both keys are recorded for that
 # exact commit. The deploy then checks out the commit the gate passed, refuses it unless it is on main and the record's
@@ -83,14 +83,15 @@ jobs:
           python tools/build_page.py "$RUNNER_TEMP/site" --pyodide "$RUNNER_TEMP/node/node_modules/pyodide" \
             --release page/release.json
           (cd "$RUNNER_TEMP/site" && sha256sum -c --quiet SHA256SUMS)
-      - name: The five cases, in Chrome, under the site's own policy
+      - name: Both pages' cases, in Chrome, under the site's own policy
         run: |
           git clone --quiet https://github.com/Korentsvit/fundingmachine-anchors "$RUNNER_TEMP/mirror"
           git -C "$RUNNER_TEMP/mirror" checkout --quiet 98e2443bacfafb4dc46c9d4f7f28053867c4f9f6
-          cp tools/pyodide/page/check.mjs "$RUNNER_TEMP/node/"
+          cp tools/pyodide/page/*.mjs "$RUNNER_TEMP/node/"
           cd "$RUNNER_TEMP/node"
           node check.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/mirror" 98e2443bacfafb4dc46c9d4f7f28053867c4f9f6 \
             "$GITHUB_WORKSPACE/verdicts/ledger-anchors/2026-10-17T1218Z/headers.txt"
+          node certificate.mjs "$RUNNER_TEMP/site" "$GITHUB_WORKSPACE"
       - name: Deploy those files
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

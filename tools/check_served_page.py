@@ -1,4 +1,4 @@
-"""Check that a host serves the anchors page exactly as tools/build_page.py built it.
+"""Check that a host serves the verifier's pages exactly as tools/build_page.py built it.
 
     python tools/check_served_page.py URL SITE
 

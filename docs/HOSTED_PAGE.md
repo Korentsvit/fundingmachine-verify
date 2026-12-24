@@ -257,9 +257,11 @@ of the page itself:
 
 `hosted-page/1` adds a second page: the Provenance Ledger's anchors, checked
 from its public mirror at a commit the reader names. Its implementation is
-`page/index.html` in this repository, assembled into a static site by
+`page/anchors.html` in this repository, assembled into a static site by
 `tools/build_page.py`. Sections 1, 2 and 4 to 10 apply to it with the
-changes below. The certificate page of `hosted-page/0` is unchanged.
+changes below. The certificate page is section 12. Until section 12's page
+took the front address, this page was `index.html`; a link to it by commit
+(`/?commit=COMMIT`) still reaches it.
 
 ### 11.1 What it fetches
 
@@ -298,8 +300,11 @@ gives on a checkout of the same commit:
 
 ### 11.3 What it loads, and the policy
 
-* **One HTML file.** Its own script and style are inline, one of each, and
-  allowed by their hashes. There is no other inline script or style.
+* **One HTML file and one module.** The page's own script and style are
+  inline, one of each, and allowed by their hashes. There is no other inline
+  script or style. `common.mjs`, from the page's own origin, holds what the
+  two pages share: requests, the verifier's loading, block headers and how
+  checks are written out.
 * **Beside it, from its own origin:**
   * Pyodide's files, cryptography and what it depends on (section 2);
   * the fm-verify wheel of the release it pins (section 11.7);
@@ -322,11 +327,12 @@ gives on a checkout of the same commit:
 The page must send this policy as an HTTP header:
 
 ```
-default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASH; connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app https://mempool.space https://blockstream.info; style-src PAGE_STYLE_HASH REPORT_STYLE_HASH; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app https://mempool.space https://blockstream.info; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
-* `SCRIPT_HASH` and `PAGE_STYLE_HASH` are the hashes of the page's inline
-  script and style. `REPORT_STYLE_HASH` is `fmverify.report.CSP_STYLE_HASH`.
+* `SCRIPT_HASHES` and `PAGE_STYLE_HASHES` are the hashes of the inline
+  script and the inline style of each page (this one and section 12's), so
+  one policy serves every path. `REPORT_STYLE_HASH` is `fmverify.report.CSP_STYLE_HASH`.
 * `tools/build_page.py` writes the filled policy to `csp.txt` and `_headers`,
   with the other headers of section 3.
 * Against `hosted-page/0`, this is the loosening that makes it a new version:
@@ -403,8 +409,8 @@ a gate record's name and the commit it keys, it stops unless both keys
 are recorded for that commit, checks that commit out, and refuses it
 unless it is on main and the record is named
 `page-<pinned tag>-<first 7 characters of the commit>`. It then builds
-the site with the pin below, runs the five cases of
-section 11.6 on that build, deploys exactly those files to the page's own
+the site with the pin below, runs the cases of
+sections 11.6 and 12.6 on that build, deploys exactly those files to the page's own
 project on the owner's host (not the website's), with `_headers`' headers on
 every path (`tools/vercel_config.py`), and then checks that the address
 serves every file byte for byte as built, with the policy header
@@ -429,8 +435,9 @@ checkout:
    The build downloads the wheel from the release's own address (or takes
    the local copy given with `--wheel`). It refuses the wheel unless its
    name and SHA-256 are the pinned ones. It also refuses a release whose
-   wheel does not define what the page imports (`verify_json` and
-   `bitcoin_heights` in `fmverify/api.py`, read without running it).
+   wheel does not define what the pages import (`verify_json` and
+   `bitcoin_heights` in `fmverify/api.py`, `extract` in `fmverify/pdf.py`,
+   read without running them).
 3. The page then shows the release by its tag, its address and its commit.
    Its command line installs that wheel by its address with the pinned hash
    (`pip install "URL#sha256=HASH"`), which pip refuses if the bytes differ.
@@ -452,3 +459,111 @@ address, and runs the five cases on it. For a pinned page the first case
 also requires the page to name the release by its tag, address and commit,
 to find the pinned hash in the wheel it loaded, and to give the install
 line with the release's address and hash.
+
+## 12. The certificate page (`hosted-page/2`)
+
+`hosted-page/2` is the certificate page of `hosted-page/0`, built, and the
+site's front page. Its implementation is `page/index.html`, assembled with
+section 11's page by `tools/build_page.py` and deployed with it (section
+11.7). Sections 1 to 8 apply with the changes below. Section 11.3's policy
+replaces section 3's: the page's script and style are inline by hash.
+
+### 12.1 What the reader gives
+
+* The certificate, as PDF or JSON. A ledger certificate goes to the entry
+  point's `certificate` kind and a record certificate to
+  `record-certificate`. The page learns which it is, and which block heights
+  its proof names, through the verifier's own PDF reader
+  (`fmverify.pdf.extract`), so the page and the verdict never read two
+  different certificates out of one file.
+* `certificate.sig`, for a record certificate in JSON form. Without it the
+  page asks for it and gives no verdict.
+* Optionally the document, the events (`{"events": [...]}` or a bare list),
+  a headers file, PEM roots and PEM revocation lists.
+* Or the example: `certificate.pdf` of
+  `verdicts/certificates/2026-10-17T2110Z`, a real certificate its holder
+  published on 19 October 2026, served by the site itself.
+
+Pressing Check is the reader's agreement to fetch headers (section 5), and
+the page says beside the button who learns what. A certificate that names no
+block causes no request at all.
+
+### 12.2 What it shows
+
+The outcome and the statement come first, then the certificate's own scope
+statement, then the checks laid out link by link: the document, the issuer's
+signature, the hourly root, the anchor, the time-stamping authorities, the
+Bitcoin block and the writing history.
+
+* Each link takes the worst status among its checks, in words: "holds",
+  "holds, with a warning", "fails", "partly checked" or "not checked". The
+  grouping changes no status and adds none. A check the grouping does not
+  know is listed under "Other checks".
+* A link nobody checked says why in one sentence.
+* A certificate can be valid before its hour is anchored. The page then says
+  beside the outcome that nothing outside the issuer fixes its time yet, and
+  to ask for it again later.
+
+### 12.3 The hand-over
+
+The Ledger's own page can open this one and pass it a certificate, so that a
+reader need not save and choose files.
+
+1. If the page has an opener, it posts `{fm: "fm-verify/ready", version: 1}`
+   to it, addressed to `https://api.fundingmachine.ai` only.
+2. It accepts
+   `{fm: "fm-verify/handoff", version: 1, files: [{role, name, bytes}]}` from
+   that origin only. `role` is `certificate`, `signature`, `document` or
+   `events`, and `bytes` is an `ArrayBuffer` of at most 64 MiB. A message
+   without a certificate is ignored.
+3. Nothing is checked, and nothing fetched, until the reader presses Check.
+4. The page posts nothing else: not the outcome, and not that it was read.
+
+### 12.4 The timeline
+
+The figure draws two kinds of anchor from `anchors.json`, which the build
+writes from the newest verdict filed under `verdicts/ledger-anchors/`:
+
+| Light | What it is | Who checked it |
+| --- | --- | --- |
+| Circle | an anchor of the public mirror: a root over the hashes of FundingMachine's own published records | that verdict, every one |
+| Diamond | an anchored hour of the event store, which certificates rest on, at the hour's close | nobody yet: the Ledger's listing states it, and checking a certificate checks its hour |
+
+* A line runs from each light to the first Bitcoin block its proof names,
+  placed by the time in that block's header. The build stops if the filed
+  headers do not hold that block, or give it another merkle root than the
+  listing does.
+* The two kinds differ by shape. A hollow light has no block yet. Neither
+  shape nor colour says anything about quality.
+* The figure is complete and still when the page opens. Playing the days is
+  the reader's choice, and is not offered where the reader has asked for
+  reduced motion; the day slider always works.
+* Every light can be read by pointer, by arrow key and in a table.
+* Under the figure, "What these numbers count" says what each number counts,
+  what it does not, and where it comes from.
+* When a valid certificate's anchored root is one of the lights, the page
+  rings it.
+
+### 12.5 Limits
+
+* The report the page offers is the verifier's own (section 7.3). The link by
+  link layout is the page's, so a program should read `verdict.json`.
+* A record certificate names no document file, so a document given with one
+  is not compared, and the page says so.
+
+### 12.6 Conformance of the page
+
+`tools/pyodide/page/certificate.mjs` runs in Chrome, in the same jobs as
+section 11.6 and under the same policy. It checks:
+
+* the public example, valid, with every link's status, and no request before
+  Check nor to any host but the two explorers;
+* the JSON form, with and without its signature;
+* one figure changed after signing, one explorer disagreeing, another
+  document, and a file that is no certificate: none is valid;
+* a certificate with no root yet;
+* the hand-over, taken from the named origin and refused from another;
+* the timeline at 1280 and 390 pixels: every anchor drawn, played, read by
+  key and listed, with no sideways scrolling;
+* section 8's conformance suite, and the `record-certificate` kind, through
+  the verifier the page loaded: every case's outcome and failing checks.
