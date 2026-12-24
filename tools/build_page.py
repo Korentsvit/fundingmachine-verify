@@ -1,11 +1,15 @@
-"""Assemble the anchors verifier page (page/index.html, docs/HOSTED_PAGE.md section 11) into a static site.
+"""Assemble the verifier's two pages (page/, docs/HOSTED_PAGE.md sections 11 and 12) into a static site.
 
     python tools/build_page.py SITE --pyodide DIR [--release page/release.json [--wheel FILE]]
 
 DIR is the `pyodide` npm package of the pinned version (`npm install pyodide@0.27.7`, then
 node_modules/pyodide). SITE receives:
 
-* index.html, as committed;
+* index.html (a certificate checked, and the anchor timeline), anchors.html (every anchor checked) and common.mjs,
+  the module the two share, as committed;
+* anchors.json, the timeline's figures: every anchor and every anchored hour in the listing filed with the newest
+  verdict under verdicts/ledger-anchors/, each with its first Bitcoin block, from that verdict's headers.txt;
+* example-certificate.pdf, the public record certificate the page offers as its example (EXAMPLE below);
 * Pyodide's five runtime files from DIR, and cryptography with what it depends on from Pyodide's distribution,
   each kept only if its SHA-256 is the one pyodide-lock.json names (tools/pyodide/policy/fetch_packages.py);
 * the fm-verify wheel: with --release, the wheel of the tagged release the pin file names, downloaded from the
@@ -18,7 +22,7 @@ node_modules/pyodide). SITE receives:
   own repository at the version served and kept only if their SHA-256 is pinned below;
 * site.json, which the page reads: the wheel and its SHA-256, the versions, the roots with their provenance, and
   the commit of the newest verdict under verdicts/ledger-anchors/ as the page's default;
-* csp.txt and _headers: the Content Security Policy, with the hashes of the page's one inline script and one inline
+* csp.txt and _headers: the Content Security Policy, with the hashes of each page's one inline script and one inline
   style and of the verifier's report style, and the other headers the page must be served with;
 * SHA256SUMS of every file above.
 
@@ -79,9 +83,9 @@ LICENCE_TEXTS = [
 SOURCE = "https://github.com/Korentsvit/fundingmachine-verify"
 
 # docs/HOSTED_PAGE.md, section 11; tests/test_page.py checks the two agree.
-POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASH; "
+POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; "
           "connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app "
-          "https://mempool.space https://blockstream.info; style-src PAGE_STYLE_HASH REPORT_STYLE_HASH; img-src 'self'; "
+          "https://mempool.space https://blockstream.info; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 OTHER_HEADERS = {
     "Referrer-Policy": "no-referrer",
@@ -95,28 +99,65 @@ def csp_hash(text: str) -> str:
 
 
 def inline(html: str, tag: str) -> str:
-    """The text of the page's one inline element of this tag."""
+    """The text of a page's one inline element of this tag."""
     found = re.findall(rf"<{tag}(?:\s[^>]*)?>(.*?)</{tag}>", html, flags=re.S)
     if len(found) != 1:
-        raise SystemExit(f"page/index.html must hold exactly one inline <{tag}>, it holds {len(found)}")
+        raise SystemExit(f"a page must hold exactly one inline <{tag}>, it holds {len(found)}")
     return found[0]
 
 
-def policy(html: str) -> str:
+def policy(*pages: str) -> str:
+    """The one policy every path is served with: it allows each page's own inline script and style, by hash."""
     from fmverify.report import CSP_STYLE_HASH
 
-    return (POLICY.replace("SCRIPT_HASH", csp_hash(inline(html, "script")))
-            .replace("PAGE_STYLE_HASH", csp_hash(inline(html, "style")))
+    return (POLICY.replace("SCRIPT_HASHES", " ".join(csp_hash(inline(p, "script")) for p in pages))
+            .replace("PAGE_STYLE_HASHES", " ".join(csp_hash(inline(p, "style")) for p in pages))
             .replace("REPORT_STYLE_HASH", CSP_STYLE_HASH))
 
 
-def newest_verdict_commit() -> str | None:
-    dirs = sorted((ROOT / "verdicts" / "ledger-anchors").glob("*/README.md"))
-    for readme in reversed(dirs):
+def newest_verdict() -> tuple[Path, str] | None:
+    """The newest verdict directory under verdicts/ledger-anchors/ that names the commit it read, and that commit."""
+    for readme in sorted((ROOT / "verdicts" / "ledger-anchors").glob("*/README.md"), reverse=True):
         m = re.search(r"\*\*The commit read\.\*\* `([0-9a-f]{40})`", readme.read_text(encoding="utf-8"))
         if m:
-            return m.group(1)
+            return readme.parent, m.group(1)
     return None
+
+
+def newest_verdict_commit() -> str | None:
+    found = newest_verdict()
+    return found[1] if found else None
+
+
+def timeline(directory: Path, commit: str) -> dict:
+    """The timeline's figures from one filed verdict, of two kinds:
+
+    * ``records``: each anchor of the public mirror (listing.json's ``anchors``), a root over the hashes of
+      FundingMachine's own published records. The verdict checked every one of them.
+    * ``hour``: each anchored hour of the event store (``hours``), a root over the hourly roots its issuers signed:
+      what a certificate rests on. The listing states them; the verdict did not check their proofs.
+
+    Each has the first Bitcoin block its proof names, with the block's time and hash from the header in headers.txt.
+    One still pending has no block. A block the headers do not hold, or whose merkle root is not the one the listing
+    gives, stops the build."""
+    blocks: dict[int, tuple[int, str, str]] = {}
+    for line in (directory / "headers.txt").read_text(encoding="utf-8").splitlines():
+        if m := re.fullmatch(r"(\d+) ([0-9a-f]{160})", line.strip()):
+            header = bytes.fromhex(m.group(2))
+            digest = hashlib.sha256(hashlib.sha256(header).digest()).digest()[::-1].hex()
+            blocks[int(m.group(1))] = (int.from_bytes(header[68:72], "little"), digest, header[36:68][::-1].hex())
+    listing = json.loads((directory / "listing.json").read_text(encoding="utf-8"))
+    out = []
+    for kind, a in [("records", a) for a in listing["anchors"]] + [("hour", h) for h in listing["hours"]]:
+        name = a["path"] if kind == "records" else a["window_start"]
+        first = min(a["bitcoin"].get("attestations", []), key=lambda x: x["height"], default=None)
+        if first is not None and blocks.get(first["height"], (0, "", ""))[2] != first["merkle_root"]:
+            raise SystemExit(f"{directory.name}: headers.txt does not hold the block {first['height']} that {name} names")
+        height = first["height"] if first else None
+        out.append({"kind": kind, "at": a["created"] if kind == "records" else a["window_start"], "size": a["size"],
+                    "root": a["root"], "height": height, "block_time": blocks[height][0] if first else None,
+                    "block": blocks[height][1] if first else None})
+    return {"verdict": directory.name, "commit": commit, "anchors": sorted(out, key=lambda a: a["at"])}
 
 
 def fetch_pinned(url: str, sha256: str, tries: int = 5, wait: float = 2.0) -> bytes:
@@ -160,22 +201,29 @@ def release_wheel(pin: dict, local: Path | None = None) -> bytes:
     return fetch_pinned(f"{SOURCE}/releases/download/{pin['tag']}/{pin['wheel']}", pin["sha256"])
 
 
-# What the page imports from the wheel (page/index.html); a release without them cannot run the page.
-PAGE_NEEDS = ("verify_json", "bitcoin_heights")
+# What the pages import from the wheel (page/common.mjs, page/index.html); a release without them cannot run them.
+PAGE_NEEDS = {"fmverify/api.py": ("verify_json", "bitcoin_heights"), "fmverify/pdf.py": ("extract",)}
+
+PAGES = ("index.html", "anchors.html")
+MODULE = "common.mjs"
+# The certificate the page offers as its example: one of the two the Ledger's public submission index lists.
+EXAMPLE = {"source": "verdicts/certificates/2026-10-17T2110Z/certificate.pdf", "file": "example-certificate.pdf",
+           "name": "certificate.pdf"}
 
 
 def page_can_run(wheel: bytes) -> list[str]:
-    """What the page needs that the wheel's fmverify/api.py does not define, read without running it."""
+    """What the pages need that the wheel's modules do not define, read without running them."""
     import ast
     import io
     import zipfile
 
+    missing: list[str] = []
     with zipfile.ZipFile(io.BytesIO(wheel)) as z:
-        if "fmverify/api.py" not in z.namelist():
-            return list(PAGE_NEEDS)
-        tree = ast.parse(z.read("fmverify/api.py"))
-    defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
-    return [n for n in PAGE_NEEDS if n not in defined]
+        for module, names in PAGE_NEEDS.items():
+            tree = ast.parse(z.read(module)) if module in z.namelist() else ast.Module([], [])
+            defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+            missing += [n for n in names if n not in defined]
+    return missing
 
 
 def wheel_licence(path: Path) -> dict:
@@ -198,14 +246,14 @@ def wheel_licence(path: Path) -> dict:
 def notice(site: Path, info: dict, licence_texts: list[dict]) -> str:
     """NOTICE for the site: every file it serves that is not this repository's own page, with its licence."""
     fm = info["fmverify"]
-    lines = ["NOTICE", "", "This site serves the fm-verify page and, beside it, files of other projects, each unchanged but for the roots' "
+    lines = ["NOTICE", "", "This site serves the fm-verify pages and, beside it, files of other projects, each unchanged but for the roots' "
              "encoding (below).", ""]
     wheel = wheel_licence(site / info["wheel"]["file"])
     origin = f"the release tagged {fm['tag']}" if fm.get("release") else "a build of this repository"
     lines += [f"{info['wheel']['file']}", f"  fm-verify {wheel['version']}, {origin} (commit {fm['commit']}).",
               f"  Licence: {wheel['licence']}; its licence file is inside the wheel ({', '.join(wheel['files'])}).",
               f"  Source: {SOURCE}", ""]
-    lines += ["index.html, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
+    lines += ["index.html, anchors.html, common.mjs, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
               f"  This repository's own files, Apache-2.0. Source: {SOURCE}", ""]
     t = {x["file"]: x for x in licence_texts}
     lines += [", ".join(PYODIDE_FILES), f"  Pyodide {PYODIDE['version']}. Licence: {t['LICENSE-pyodide.txt']['licence']}, "
@@ -262,8 +310,13 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--wheel needs --release")
     site: Path = a.site
     site.mkdir(parents=True, exist_ok=True)
-    html = (ROOT / "page" / "index.html").read_text(encoding="utf-8")
-    (site / "index.html").write_text(html, encoding="utf-8")
+    pages = [(ROOT / "page" / name).read_text(encoding="utf-8") for name in PAGES]
+    for name in (*PAGES, MODULE):
+        shutil.copyfile(ROOT / "page" / name, site / name)
+    shutil.copyfile(ROOT / EXAMPLE["source"], site / EXAMPLE["file"])
+    if (verdict := newest_verdict()) is None:
+        raise SystemExit("no verdict under verdicts/ledger-anchors/ names the commit it read")
+    (site / "anchors.json").write_text(json.dumps(timeline(*verdict), separators=(",", ":")) + "\n", encoding="utf-8")
     for name in PYODIDE_FILES:
         shutil.copyfile(a.pyodide / name, site / name)
     lock = json.loads((site / "pyodide-lock.json").read_text(encoding="utf-8"))
@@ -282,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
         pin = json.loads(a.release.read_text(encoding="utf-8"))
         data = release_wheel(pin, a.wheel)
         if missing := page_can_run(data):
-            raise SystemExit(f"{pin['tag']}'s wheel does not define what the page imports: {', '.join(missing)}")
+            raise SystemExit(f"{pin['tag']}'s wheel does not define what the pages import: {', '.join(missing)}")
         (site / pin["wheel"]).write_bytes(data)
         wheel_name = pin["wheel"]
         fm = {"version": pin["tag"][1:], "commit": pin["commit"], "tag": pin["tag"], "changed": False,
@@ -304,13 +357,15 @@ def main(argv: list[str] | None = None) -> int:
         "pyodide": {"version": lock["info"]["version"], "cryptography": lock["packages"]["cryptography"]["version"]},
         "roots": fetch_roots(site),
         "roots_file": "roots.pem",
-        "default_commit": newest_verdict_commit(),
+        "default_commit": verdict[1],
+        "anchors_file": "anchors.json",
+        "example": {"file": EXAMPLE["file"], "name": EXAMPLE["name"]},
     }
     for x in LICENCE_TEXTS:
         (site / x["file"]).write_bytes(fetch_pinned(x["url"], x["sha256"]))
     (site / "NOTICE").write_text(notice(site, info, LICENCE_TEXTS), encoding="utf-8")
     (site / "site.json").write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
-    csp = policy(html)
+    csp = policy(*pages)
     (site / "csp.txt").write_text(csp + "\n", encoding="utf-8")
     lines = ["/*", f"  Content-Security-Policy: {csp}", *[f"  {k}: {v}" for k, v in OTHER_HEADERS.items()]]
     (site / "_headers").write_text("\n".join(lines) + "\n", encoding="utf-8")

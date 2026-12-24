@@ -1,16 +1,22 @@
-"""The anchors page (page/index.html, docs/HOSTED_PAGE.md section 11): one file whose only script and style are
-inline and pinned by hash, loading nothing from elsewhere, and asking only the hosts its policy names."""
+"""The two pages (page/, docs/HOSTED_PAGE.md sections 11 and 12): each one file whose only script and style are inline
+and pinned by hash, sharing one module of their own, loading nothing from elsewhere, and asking only the hosts their
+policy names."""
 
+import json
 import re
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 
 import build_page  # noqa: E402
 
-HTML = (ROOT / "page" / "index.html").read_text(encoding="utf-8")
+PAGES = {name: (ROOT / "page" / name).read_text(encoding="utf-8") for name in build_page.PAGES}
+MODULE = (ROOT / "page" / build_page.MODULE).read_text(encoding="utf-8")
+SCRIPTS = {name: build_page.inline(html, "script") for name, html in PAGES.items()} | {build_page.MODULE: MODULE}
 
 
 def _doc_policy() -> str:
@@ -20,38 +26,100 @@ def _doc_policy() -> str:
 
 def test_the_policy_the_build_writes_is_the_one_the_specification_requires():
     assert build_page.POLICY == _doc_policy()
-    filled = build_page.policy(HTML)
+    filled = build_page.policy(*PAGES.values())
     assert "'unsafe-eval'" not in filled and "'unsafe-inline'" not in filled
     assert "HASH" not in filled
-    assert filled.count("'sha256-") == 3
+    for html in PAGES.values():
+        assert build_page.csp_hash(build_page.inline(html, "script")) in filled
+    assert filled.count("'sha256-") == 5
 
 
-def test_one_inline_script_and_style_and_nothing_loaded_from_elsewhere():
-    assert len(re.findall(r"<script\b", HTML)) == 1 and 'type="module"' in HTML
-    assert len(re.findall(r"<style\b", HTML)) == 1
-    assert not re.search(r"<script[^>]*\bsrc=", HTML)
-    assert not re.search(r"<link\b|<img\b|<iframe\b|@import|url\(", HTML)
-    assert not re.search(r"\bon[a-z]+=", HTML)  # no inline event handlers
-    assert "innerHTML" not in HTML and "eval(" not in HTML and "new Function" not in HTML
+@pytest.mark.parametrize("name", build_page.PAGES)
+def test_one_inline_script_and_style_and_nothing_loaded_from_elsewhere(name):
+    html = PAGES[name]
+    assert len(re.findall(r"<script\b", html)) == 1 and 'type="module"' in html
+    assert len(re.findall(r"<style\b", html)) == 1
+    assert not re.search(r"<script[^>]*\bsrc=", html)
+    assert not re.search(r"<link\b|<img\b|<iframe\b|@import|url\(", html)
+    assert not re.search(r"<[^>]*\s(?:on[a-z]+|style)=", html)  # no inline event handlers, no inline style attributes
+    assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs"]
 
 
-def test_the_page_asks_only_the_hosts_its_policy_allows():
+@pytest.mark.parametrize("name", SCRIPTS)
+def test_no_script_turns_text_into_markup_or_code(name):
+    script = SCRIPTS[name]
+    assert not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function", script)
+    assert not re.search(r"localStorage|sessionStorage|indexedDB|document\.cookie|sendBeacon|XMLHttpRequest|WebSocket", script)
+
+
+def test_the_pages_ask_only_the_hosts_their_policy_allows():
     connect = re.search(r"connect-src ([^;]*);", build_page.POLICY).group(1).split()
     allowed = {c for c in connect if c.startswith("https://")}
-    script = HTML.split("<script", 1)[1]
-    consts = dict(re.findall(r'^const (MIRROR|RECORD) = "(https://[^"/]+)', script, re.M))
-    explorers = re.search(r"^const EXPLORERS = \[(.*?)\];", script, re.M).group(1)
-    hosts = set(consts.values()) | set(re.findall(r'"(https://[^"/]+)"', explorers))
-    assert hosts == allowed
-    # Every request goes through get() or is the page's own site.json; get() is only called with those constants,
-    # the explorers, or a file named in site.json.
-    assert len(re.findall(r"\bfetch\(", script)) == 2 and 'fetch("site.json"' in script
-    for arg in re.findall(r"(?<![.\w])get\(([^,)]+)", script)[1:]:
-        assert re.match(r"`\$\{(base|RECORD|origin|MIRROR)\}|site\.(wheel\.file|roots_file)|url$", arg.strip()), arg
+    consts = dict(re.findall(r'^const (MIRROR|RECORD) = "(https://[^"/]+)', SCRIPTS["anchors.html"], re.M))
+    explorers = re.search(r"^export const EXPLORERS = \[(.*?)\];", MODULE, re.M).group(1)
+    assert set(consts.values()) | set(re.findall(r'"(https://[^"/]+)"', explorers)) == allowed
+    # Every request goes through get(), in the module, and get() is called only with those constants, the explorers or a
+    # file of the site's own that site.json names.
+    assert [len(re.findall(r"\bfetch\(", s)) for s in SCRIPTS.values()] == [0, 0, 1]
+    for name, script in SCRIPTS.items():
+        for arg in re.findall(r"(?<![.\w])(?<!function )get\(([^,)]+)", script):
+            assert re.match(r'`\$\{(base|RECORD|origin)\}|site\.(wheel\.file|roots_file|anchors_file|example\.file)$|"site\.json"$', arg.strip()), (name, arg)
+
+
+def test_the_certificate_page_sends_nothing_the_reader_gave():
+    """Its one message out says only that it is ready, and only to the Ledger's page that opened it; it hears no other
+    origin (section 12.3)."""
+    script = SCRIPTS["index.html"]
+    assert re.findall(r"postMessage\((.*?)\);", script) == ['{ fm: "fm-verify/ready", version: 1 }, o']
+    assert re.search(r'^const HANDOFF_ORIGINS = \["https://api\.fundingmachine\.ai"\];$', script, re.M)
+    listener = script.split('window.addEventListener("message", (e) => {', 1)[1]
+    assert listener.strip().startswith("if (!HANDOFF_ORIGINS.includes(e.origin)) return;")
 
 
 def test_the_report_frame_is_sandboxed_with_nothing_allowed():
-    assert 'el("iframe", { sandbox: "", title:' in HTML
+    assert 'el("iframe", { sandbox: "", title:' in MODULE
+
+
+def test_the_words_never_vouch_for_a_document():
+    """Standing ruling shows-the-work-never-proves-no-AI."""
+    for name, html in PAGES.items():
+        assert not re.search(r"human[- ]written|authentic\b|\boriginal\b|free of AI|verified by FundingMachine", html, re.I), name
+
+
+def _filed(tmp_path: Path, **change) -> Path:
+    header = bytes(68) + (1_792_260_000).to_bytes(4, "little") + bytes(8)
+    entry = {"root": "ab", "size": 3, "bitcoin": {"attestations": [{"height": 7, "merkle_root": "00" * 32}, {"height": 9, "merkle_root": "11" * 32}]}}
+    listing = {"anchors": [{**entry, "path": "p", "created": "2026-10-17T12:00:00.000Z", **change},
+                           {**entry, "path": "q", "created": "2026-10-17T13:00:00.000Z", "bitcoin": {"status": "pending"}}],
+               "hours": [{**entry, "window_start": "2026-10-17T11:00:00.000Z"}]}
+    (tmp_path / "listing.json").write_text(json.dumps(listing), encoding="utf-8")
+    (tmp_path / "headers.txt").write_text(f"# a comment\n7 {header.hex()}\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_the_timeline_gives_each_anchor_its_first_block(tmp_path):
+    got = build_page.timeline(_filed(tmp_path), "c" * 40)
+    assert got["commit"] == "c" * 40
+    assert [(a["kind"], a["at"][11:13], a["height"], a["block_time"]) for a in got["anchors"]] == [
+        ("hour", "11", 7, 1_792_260_000), ("records", "12", 7, 1_792_260_000), ("records", "13", None, None)]
+
+
+@pytest.mark.parametrize("attestation", [{"height": 8, "merkle_root": "00" * 32}, {"height": 7, "merkle_root": "22" * 32}])
+def test_a_block_the_filed_headers_do_not_hold_stops_the_build(tmp_path, attestation):
+    with pytest.raises(SystemExit):
+        build_page.timeline(_filed(tmp_path, bitcoin={"attestations": [attestation]}), "c" * 40)
+
+
+def test_the_newest_verdict_draws_every_anchor_its_listing_holds():
+    directory, commit = build_page.newest_verdict()
+    listing = json.loads((directory / "listing.json").read_text(encoding="utf-8"))
+    assert len(build_page.timeline(directory, commit)["anchors"]) == len(listing["anchors"]) + len(listing["hours"])
+
+
+def test_the_example_is_a_certificate_with_a_filed_valid_verdict():
+    source = ROOT / build_page.EXAMPLE["source"]
+    assert source.read_bytes().startswith(b"%PDF-")
+    assert "**Verdict: valid.**" in (source.parent / "README.md").read_text(encoding="utf-8")
 
 
 def test_the_roots_are_pinned_not_committed():
@@ -86,8 +154,6 @@ def _pin(tmp_path: Path, data: bytes) -> tuple[dict, Path]:
 
 
 def test_the_release_wheel_is_kept_only_if_it_is_the_pinned_one(tmp_path):
-    import pytest
-
     pin, whl = _pin(tmp_path, b"the release's wheel")
     assert build_page.release_wheel(pin, whl) == b"the release's wheel"
     for change in ({"sha256": "0" * 64}, {"tag": "v0.2"}, {"tag": "0.2.0"}, {"commit": "a" * 39},
@@ -140,21 +206,22 @@ def test_notice_names_every_third_party_file_with_its_licence(tmp_path):
     assert chr(0x2013) not in text and chr(0x2014) not in text
 
 
-def test_a_release_whose_wheel_lacks_what_the_page_imports_is_refused():
+def test_a_release_whose_wheel_lacks_what_the_pages_import_is_refused():
     import io
     import zipfile
 
-    script = HTML.split("<script", 1)[1]
-    imported = re.search(r"from fmverify\.api import ([\w, ]+)", script).group(1)
-    assert tuple(n.strip() for n in imported.split(",")) == build_page.PAGE_NEEDS
+    imported = {"fmverify/" + m.split(".")[1] + ".py": tuple(n.strip() for n in names.split(","))
+                for script in SCRIPTS.values() for m, names in re.findall(r"from (fmverify\.\w+) import ([\w, ]+)", script)}
+    assert imported == build_page.PAGE_NEEDS
 
-    def wheel(api: str | None) -> bytes:
+    def wheel(**modules: str) -> bytes:
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as z:
-            if api is not None:
-                z.writestr("fmverify/api.py", api)
+            for name, text in modules.items():
+                z.writestr(f"fmverify/{name}.py", text)
         return buf.getvalue()
 
-    assert build_page.page_can_run(wheel((ROOT / "src" / "fmverify" / "api.py").read_text(encoding="utf-8"))) == []
-    assert build_page.page_can_run(wheel("def verify_json(s):\n    pass\n")) == ["bitcoin_heights"]
-    assert build_page.page_can_run(wheel(None)) == ["verify_json", "bitcoin_heights"]
+    api, pdf = ((ROOT / "src" / "fmverify" / f"{n}.py").read_text(encoding="utf-8") for n in ("api", "pdf"))
+    assert build_page.page_can_run(wheel(api=api, pdf=pdf)) == []
+    assert build_page.page_can_run(wheel(api="def verify_json(s):\n    pass\n", pdf=pdf)) == ["bitcoin_heights"]
+    assert build_page.page_can_run(wheel()) == ["verify_json", "bitcoin_heights", "extract"]

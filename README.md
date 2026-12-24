@@ -71,19 +71,23 @@ verdict out, no disk or network access; it runs in a browser under Pyodide
   17 October 2026, 21:29 UTC, `tools/anchor_verdict.py` writes each anchor
   verdict's directory from a checkout of the public mirror, so the README
   too is the tool's output, not a hand summary.
-* **The hosted page runs this code, in your browser.** verify.fundingmachine.ai
-  is to run the same wheel under Pyodide, every file from its own origin,
-  nothing you give leaving the tab, under a Content Security Policy CI tests
-  in Chrome: [docs/HOSTED_PAGE.md](docs/HOSTED_PAGE.md), its specification.
-* **The anchors page.** [`page/index.html`](page/index.html) is one static
-  file that checks every anchor in the Ledger's public mirror, at a commit
-  you name, in your browser. It compares each file with the Ledger's own
-  record and fetches headers from two explorers, then shows the verdict and
-  the headers it relied on. `tools/build_page.py` assembles it with Pyodide
-  and the wheel of a tagged release, pinned by its SHA-256
-  (`--release page/release.json`), with a `NOTICE` for every third-party
-  file it serves. It is not deployed from here (`docs/HOSTED_PAGE.md`,
-  section 11).
+* **The hosted page runs this code, in your browser.** Give
+  [`page/index.html`](page/index.html) a certificate, as PDF or JSON, and it
+  shows each link checked, from the document to the Bitcoin block. Every file
+  comes from its own origin and nothing you give leaves the tab, under a
+  Content Security Policy CI tests in Chrome. It also draws every anchor with
+  the block that confirms it. [docs/HOSTED_PAGE.md](docs/HOSTED_PAGE.md) is
+  its specification.
+* **The anchors page.** [`page/anchors.html`](page/anchors.html) checks every
+  anchor in the Ledger's public mirror, at a commit you name, in your
+  browser. It compares each file with the Ledger's own record and fetches
+  headers from two explorers, then shows the verdict and the headers it
+  relied on.
+* **How they are served.** `tools/build_page.py` assembles both pages with
+  Pyodide and the wheel of a tagged release, pinned by its SHA-256
+  (`--release page/release.json`), with a `NOTICE` for every third-party file.
+  Only the gated workflow `deploy-page.yml` puts them at
+  verify.fundingmachine.ai (`docs/HOSTED_PAGE.md`, section 11.7).
 
 ## Verdicts
 
