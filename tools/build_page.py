@@ -90,6 +90,7 @@ POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHE
 OTHER_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
+    "Access-Control-Allow-Origin": "*",  # public files, no cookies: the website draws from anchors.json
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
 }
 

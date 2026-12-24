@@ -21,6 +21,9 @@ export const b64 = (bytes) => {
   return btoa(s);
 };
 
+// A file name as a shell takes it, for the command lines the pages print.
+export const quote = (name) => (/^[A-Za-z0-9._-]+$/.test(name) ? name : `'${name.replace(/'/g, "'\\''")}'`);
+
 export async function get(url, { allow404 = false, tries = 3 } = {}) {
   let last;
   for (let i = 0; i < tries; i++) {
@@ -94,7 +97,7 @@ export async function gatherHeaders(mode, heights, file, log) {
     if (!file) throw new Error("choose a headers file, or fetch the headers");
     headers.push({ kind: "sparse", text: await file.text(), name: file.name });
     headerNote = `From the file you gave, ${file.name}.`;
-    headerArgs = `--headers ${file.name}`;
+    headerArgs = `--headers ${quote(file.name)}`;
   } else {
     const origins = mode === "both" ? EXPLORERS : [mode];
     for (const o of origins) {

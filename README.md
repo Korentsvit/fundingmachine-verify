@@ -328,8 +328,8 @@ relied on.
 
 ## Licence
 
-Apache-2.0, see [LICENSE](LICENSE). The files under
+Copyright 2026 FundingMachine Ltd. Apache-2.0, see [LICENSE](LICENSE). The files under
 [`fixtures/ledger-conformance/`](fixtures/ledger-conformance) are the
-Provenance Ledger conformance suite's own fixtures, copyright NW PharmaTech
+Provenance Ledger conformance suite's own fixtures, copyright FundingMachine
 Ltd, also Apache-2.0, with their own LICENSE and a README naming their
 source.

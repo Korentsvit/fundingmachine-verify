@@ -19,7 +19,14 @@ conformance suite is the same 277 cases.
   without it, such as v0.4.0, is refused.
 * **The anchors page's deploy workflow** and its two checks
   (`tools/vercel_config.py`, `tools/check_served_page.py`) are in the source
-  archive. The page is not deployed.
+  archive.
+* **The certificate page** (`page/index.html`, `docs/HOSTED_PAGE.md` section
+  12) is live at verify.fundingmachine.ai since 24 December: a certificate
+  checked link by link in the reader's own browser, and a timeline of the
+  anchors. It runs v0.4.0's wheel, so nothing in it needs this release.
+* **The copyright holder** is FundingMachine Ltd in `LICENSE`, the
+  attribution lines and the Ledger's pair fixtures, whose own LICENSE says so
+  since 8 November.
 * **The OpenTimestamps differential** cites python-opentimestamps' own code
   at 0.4.5 and 0.5.0 for its Keccak-256 class.
 * **The page build** tries a pinned download again on a server error, up to
