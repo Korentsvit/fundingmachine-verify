@@ -1,0 +1,1 @@
+| 2026-12-25 | verify | The anchors page passes each file of the mirror to the verifier on its own, and CI runs it on the whole mirror at its default commit as well as on the small one | The page's cases used a mirror of 32 anchors, so nothing noticed that 256 no longer fitted in one request; the first live run did (`docs/HOSTED_PAGE.md` section 11.6) | this pull request |

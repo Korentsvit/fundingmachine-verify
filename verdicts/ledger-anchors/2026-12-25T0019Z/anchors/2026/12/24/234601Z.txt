@@ -1,0 +1,35 @@
+VALID: The 1771 files and entries the manifest lists are the leaves of root 5d256903134ea06cba330bbb40d3f40bc507773beed0a1e51e9af02b2f7bbd14. The time-stamping authority CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US (whose certificate chains to CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US, a root you trust) signed that the sha256 digest 5d256903134ea06cba330bbb40d3f40bc507773beed0a1e51e9af02b2f7bbd14 existed at 2026-12-24T23:46:03Z (no accuracy stated), under policy 2.16.840.1.114412.7.1. The time-stamping authority CN=Sectigo Public Time Stamping Signer R37,O=Sectigo Limited,ST=Greater London,C=GB (whose certificate chains to CN=USERTrust RSA Certification Authority,O=The USERTRUST Network,L=Jersey City,ST=New Jersey,C=US, a root you trust) signed that the sha256 digest 5d256903134ea06cba330bbb40d3f40bc507773beed0a1e51e9af02b2f7bbd14 existed at 2026-12-24T23:46:03Z (no accuracy stated), under policy 1.3.6.1.4.1.6449.2.1.1.
+Subject: Provenance Ledger anchor 2026/12/24/234601Z
+
+Checks:
+  [pass] ledger_anchor.preimage: root.preimage has the shape of a root node; its SHA-256 is 5d256903134ea06cba330bbb40d3f40bc507773beed0a1e51e9af02b2f7bbd14
+  [pass] ledger_anchor.manifest_schema: the manifest follows anchor-manifest/v0
+  [pass] ledger_anchor.leaves: the 1771 leaves, each the RFC 8785 JSON of its descriptor, give the anchored root, and root.preimage is their root node
+  [info] ledger_anchor.sources (optional): all 5 sources were read; 5 configured paths were absent
+  [info] ledger_anchor.previous (optional): the manifest links to the anchor before it, 2026/12/24/233801Z (root 1c9a87a9401917b1ec2ba4d469506950ed801dea4c4aed1d654a9a5e1833285d); the link is checked when the whole set is verified (--all)
+  [not_checked] ledger_anchor.ots (optional): the OpenTimestamps proof could not be checked: The proof is well formed but its Bitcoin anchor could not be checked: it is still pending.
+      - ots.pending: a calendar (https://bob.btc.calendar.opentimestamps.org) promised a Bitcoin attestation for the commitment 6b2daebb5733d7ef51850816295dffc630457af285babcfff8dc62a66d5b988263aa885f90f7cc7361024123 that this proof does not yet hold
+      - ots.pending: a calendar (https://btc.calendar.catallaxy.com) promised a Bitcoin attestation for the commitment 6b2daebb00355cf7b4c4bd87273083d98543985ac2d988f845ef6a3ce159faa7ab932c2c5b9c6f0f80da4d53 that this proof does not yet hold
+      - ots.pending: a calendar (https://alice.btc.calendar.opentimestamps.org) promised a Bitcoin attestation for the commitment 6b2daebb1c0f72d115d02aa595f9414c40edf2ca652276f4a8c09fd1dc0dd745685f4cd00da4e656915bfeda that this proof does not yet hold
+      - ots.pending: a calendar (https://finney.calendar.eternitywall.com) promised a Bitcoin attestation for the commitment 6b2daebba4564ee13240e0a7d05a4b782346bcbad157e3ca38f20b2e5e320c09689c3ea8ccd1371d2366d5f8 that this proof does not yet hold
+      - ots.anchor: the proof holds no Bitcoin attestation yet
+  [pass] ledger_anchor.rfc3161.root.preimage.digicert.tsr: The time-stamping authority CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US (whose certificate chains to CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US, a root you trust) signed that the sha256 digest 5d256903134ea06cba330bbb40d3f40bc507773beed0a1e51e9af02b2f7bbd14 existed at 2026-12-24T23:46:03Z (no accuracy stated), under policy 2.16.840.1.114412.7.1.
+  [pass] ledger_anchor.rfc3161.root.preimage.sectigo.tsr: The time-stamping authority CN=Sectigo Public Time Stamping Signer R37,O=Sectigo Limited,ST=Greater London,C=GB (whose certificate chains to CN=USERTrust RSA Certification Authority,O=The USERTRUST Network,L=Jersey City,ST=New Jersey,C=US, a root you trust) signed that the sha256 digest 5d256903134ea06cba330bbb40d3f40bc507773beed0a1e51e9af02b2f7bbd14 existed at 2026-12-24T23:46:03Z (no accuracy stated), under policy 1.3.6.1.4.1.6449.2.1.1.
+  [pass] ledger_anchor.statements: the manifest's genTime, serial and policy for each of its 2 RFC 3161 tokens are the tokens' own
+  [pass] ledger_anchor.authorities: each of the 2 tokens was signed by a certificate naming the authority the manifest gives
+  [pass] ledger_anchor.independence: the 2 tokens come from different organisations under different roots
+      - root.preimage.digicert.tsr: DigiCert, Inc., root 552f7bdcf1a7af9e6ce672017f4f12abf77240c78e761ac203d1d9d20ac89988
+      - root.preimage.sectigo.tsr: Sectigo Limited, root e793c9b02fd8aa13e21c31228accb08119643b749c898964b1746d46c3d4cbd2
+  [warn] ledger_anchor.policy (optional): docs/ANCHORING.md anchors each root with OpenTimestamps and two RFC 3161 authorities; shown valid here: OpenTimestamps no, RFC 3161 2
+
+Relied on:
+  - CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US (SHA-256 552f7bdcf1a7af9e6ce672017f4f12abf77240c78e761ac203d1d9d20ac89988) is the time-stamping authority's root: compare the fingerprint with the authority's own publication
+  - the authority's certificates were not revoked for key compromise
+  - CN=USERTrust RSA Certification Authority,O=The USERTRUST Network,L=Jersey City,ST=New Jersey,C=US (SHA-256 e793c9b02fd8aa13e21c31228accb08119643b749c898964b1746d46c3d4cbd2) is the time-stamping authority's root: compare the fingerprint with the authority's own publication
+
+Does not establish:
+  - who wrote the content, or how it was written
+  - that the content is true, original, or free of AI assistance
+  - that the content did not exist earlier than the anchor (an anchor bounds existence from above only)
+
+fm-verify 0.4.1, checked at 2026-12-25T00:19:39Z
