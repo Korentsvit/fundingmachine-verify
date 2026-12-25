@@ -134,6 +134,47 @@ await run("the authorship map: every part of the text marked, on a build that re
   want(r.v.outcome === "invalid" && r.steps[7] === "fails", `an altered map: ${r.v.outcome}, steps ${r.steps.join(" ")}`);
   want(await page.locator("#result .words").count() === 0, "an altered map, and the text is marked");
 }, { viewport: { width: 390, height: 844 } });
+await run("is it the Ledger's key: asked only on the button, for this key alone, and any trouble says nothing about the key", async ({ page, context, want, asked }) => {
+  const LEDGER = "fundingmachine-ledger.vercel.app";
+  let answer;
+  const seen = [];
+  await context.route(`https://${LEDGER}/**`, (route) => { seen.push(route.request().url()); return answer(route); });
+  const say = (status, body) => (route) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+  const key = (did, more) => ({ contract: "ledger-keys/v0", statement: "s", key: { did, key_id: "0".repeat(64), until: null, ...more } });
+  await ready(page);
+  await page.setInputFiles("#certificate", map_case("certificate.json"));
+  want((await check(page)).v.outcome === "valid", "not valid");
+  want(!asked.has(LEDGER), "the Ledger was asked before the reader pressed the button");
+  const did = JSON.parse(readFileSync(map_case("certificate.json"), "utf8")).issuer.id;
+  const leaked = { status: "compromised", until: "2026-11-01T00:00:00.000Z", compromised_at: "2026-11-02T10:30:00.000Z" };
+  for (const [what, how, expected] of [
+    ["active", say(200, key(did, { status: "active" })), "Yes. The Ledger made this key and signs with it today."],
+    ["retired", say(200, key(did, { status: "retired", until: "2026-11-01T00:00:00.000Z" })), "stopped signing with it on 2026-11-01 00:00 UTC"],
+    ["compromised", say(200, key(did, leaked)), "Take care. The Ledger made this key, and the key leaked. The Ledger recorded the leak on 2026-11-02 10:30 UTC"],
+    ["unknown", say(404, { error: { code: "key_unknown", message: "m" } }), "No. The Ledger did not make this key"],
+    ["another 404", say(404, { error: { code: "not_found", message: "m" } }), "Not checked."],
+    ["another key", say(200, key("did:key:z6MkOther", { status: "active" })), "Not checked."],
+    ["another contract", say(200, { ...key(did, { status: "active" }), contract: "ledger-keys/v9" }), "Not checked."],
+    ["a server error", say(500, { error: { code: "internal" } }), "Not checked."],
+    ["not JSON", (route) => route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: "<p>none" }), "Not checked."],
+    ["no answer", (route) => route.abort(), "Not checked."],
+  ]) {
+    answer = how;
+    await page.click("#ask-key");
+    await page.waitForFunction(() => !document.getElementById("ask-key").disabled, null, { timeout: 30000 });
+    const text = await page.textContent("#key-answer");
+    want(text.includes(expected), `${what}: ${text}`);
+    want(expected !== "Not checked." || text.includes("says nothing about the key"), `${what}: ${text}`);
+  }
+  want(seen.length === 10 && seen.every((u) => u === `https://${LEDGER}/api/keys?did=${encodeURIComponent(did)}`), `asked ${seen[0]}`);
+  want((await page.evaluate(() => window.VERDICT.outcome)) === "valid", "the answer changed the verdict");
+  await page.click("#example");
+  await check(page);
+  answer = say(404, { error: { code: "key_unknown" } });
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /No\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
+  want(/did=did%3Akey%3Az6Mk/.test(seen.at(-1)), `a record certificate's key was asked for as ${seen.at(-1)}`);
+});
 await run("four files in one drop: each taken for what it is", async ({ page, want }) => {
   await ready(page);
   const drop = [["application.txt", "exported.txt"], ["authorship.json", "authorship.json"], ["certificate.json", "certificate.json"]]
