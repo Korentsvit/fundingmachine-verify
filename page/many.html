@@ -107,8 +107,8 @@ table to work from. You need no account, and nothing you give it is uploaded.</p
 <script type="module">
 // Many certificates in one drop (docs/HOSTED_PAGE.md, section 14). Each is checked as index.html checks one, by the same
 // verifier. What is compared across them, a repeated text, document or key, is this page's own work and no verdict.
-import { $, b64, bitcoinHeights, download, el, EXPLORERS, headersFrom, loadVerifier, sha256, shippedRoots, showBuild, site,
-  verify } from "./common.mjs";
+import { $, b64, bitcoinHeights, download, el, EXPLORERS, headersFrom, inBitcoin, loadVerifier, sha256, shippedRoots, showBuild, site,
+  timeUnmade, verify } from "./common.mjs";
 import { KEYS_NOTE, askAbout, askKey, fixedAt, plural, prepare, readCertificate } from "./certificates.mjs";
 import { csv } from "./compare.mjs";
 
@@ -176,9 +176,10 @@ $("drop").addEventListener("drop", async (e) => {
 
 // ---- Reading and checking, one file at a time, so that the page stays usable and can be stopped.
 const passed = (v, re) => v.checks.some((c) => re.test(c.id) && c.status === "pass");
-function timeOf(v) {
-  if (passed(v, /\.opentimestamps$/)) return "Bitcoin";
-  return passed(v, /\.rfc3161\./) ? "Time-stamping authorities" : "Nobody but the issuer yet";
+function timeOf(v, heights) {
+  if (inBitcoin(v)) return "Bitcoin";
+  if (passed(v, /\.rfc3161\./)) return "Time-stamping authorities";
+  return timeUnmade(v, heights) ? "Could not be checked" : "Nobody but the issuer yet";
 }
 const WORDS = { valid: "Valid", invalid: "Not valid", indeterminate: "Could not be settled" };
 async function readOne(py, f, beside) {
@@ -240,7 +241,7 @@ async function checkOne(py, row, roots) {
   // Only a signature that was checked ties the words to a key: a version this verifier does not read stops before it.
   row.signed = v.outcome !== "invalid" && passed(v, /^(certificate\.proof|record_certificate\.signature)$/);
   if (!row.signed) return;
-  row.time = timeOf(v);
+  row.time = timeOf(v, row.heights);
   row.fixed = fixedAt(v, row.cert, held.map((h) => HEADERS.get(h)[0]).join(""));
   row.earlier = v.checks.filter((c) => /\.key_handover$/.test(c.id)).flatMap((c) => c.data.keys);
 }

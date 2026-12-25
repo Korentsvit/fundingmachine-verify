@@ -103,6 +103,10 @@ failed += await run("a commit the mirror does not have: could not check, no verd
   query: `?commit=${"0".repeat(40)}`,
   expect: (v, s) => [...(v.error && s.text.includes("Could not check") ? [] : ["no 'Could not check'"])],
 });
+failed += await run("an explorer out of reach: no verdict, and plain that nothing failed", {
+  alter: { down: ["blockstream.info"] },
+  expect: (v, s) => [...(v.error && s.text.includes("blockstream.info did not give the Bitcoin blocks asked for") && s.text.includes("nothing was found wrong and nothing was confirmed") ? [] : [`it says ${s.text.slice(0, 300)}`])],
+});
 failed += await run("on a 390-pixel screen, no sideways scrolling", {
   viewport: { width: 390, height: 844 },
   expect: (v, s) => [...(s.wide <= 390 ? [] : [`the page is ${s.wide} pixels wide: ${s.widest.join("; ")}`]), ...(v.outcome === "valid" ? [] : ["not valid"])],

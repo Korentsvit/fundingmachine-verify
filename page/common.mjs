@@ -117,8 +117,10 @@ export async function gatherHeaders(mode, heights, file, log) {
     const origins = mode === "both" ? EXPLORERS : [mode];
     for (const o of origins) {
       log(`Fetching ${heights.length} ${heights.length === 1 ? "header" : "headers"} from ${o}.`);
-      const text = await headersFrom(o, heights);
       const host = new URL(o).host;
+      const text = await headersFrom(o, heights).catch((e) => {
+        throw Object.assign(new Error(`${host} did not give the Bitcoin ${heights.length === 1 ? "block" : "blocks"} asked for (${String(e && e.message || e)})`), { source: host });
+      });
       headers.push({ kind: "sparse", text, name: `${host}, fetched by this page` });
       headerFiles.push([`headers-${host}.txt`, text]);
     }
@@ -137,6 +139,15 @@ export async function gatherHeaders(mode, heights, file, log) {
   return { headers, headerFiles, headerNote, headerArgs, headerRows };
 }
 
+// A check that could not be made, because something it rests on was not to be had. Nothing failed. The verifier calls a
+// proof of the time optional once another one holds, so those count by their name; a Bitcoin proof only where it names a
+// block (`heights`), since one still waiting for its block has nothing to check yet.
+export const unmade = (c, heights) => c.status === "not_checked"
+  && (/\.opentimestamps$/.test(c.id) ? heights.length > 0 : /\.rfc3161\.\d+$/.test(c.id) || c.required !== false);
+// Bitcoin fixes a certificate's time only where its proof held and the block it names was found at its height.
+export const inBitcoin = (v) => v.checks.some((c) => /\.opentimestamps$/.test(c.id) && c.status === "pass") && !v.checks.some((c) => /\.bitcoin_block$/.test(c.id) && c.status !== "pass");
+// Evidence of the time from outside the issuer that the certificate carries and that could not be checked.
+export const timeUnmade = (v, heights) => v.checks.some((c) => /\.(opentimestamps|bitcoin_block|rfc3161\.\d+)$/.test(c.id) && unmade(c, heights));
 export const STATUS_WORDS = { pass: "pass", fail: "fail", warn: "warning", not_checked: "not checked", info: "information" };
 
 export function checkList(checks) {

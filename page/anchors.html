@@ -300,7 +300,8 @@ $("form").addEventListener("submit", async (ev) => {
       window.VERDICT = answer;
     }
   } catch (e) {
-    const box = el("div", { class: "err" }, el("strong", { text: "Could not check" }), el("p", { text: String(e && e.message || e) }));
+    const box = el("div", { class: "err" }, el("strong", { text: "Could not check" }), el("p", { text: String(e && e.message || e) }),
+      el("p", { text: "This is no verdict. Something the check needs could not be had, so nothing was found wrong and nothing was confirmed." }));
     $("result").replaceChildren(box);
     $("result").hidden = false;
     log(`Stopped: ${e && e.message || e}`);
