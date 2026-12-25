@@ -295,6 +295,10 @@ await run("the application received, against the certified text: every changed w
   await page.fill("#received-text", text.replace(/ /g, "  "));
   c = await compared(() => page.click("#compare"));
   want(c.outcome === "same" && !/the words the file holds/.test(c.text), `the text pasted: ${JSON.stringify(c)}`);
+  const lead = text.split("\n").findIndex((l) => /^\p{L}/u.test(l) && !/\p{N}/u.test(l.split(/\s+/).slice(0, 4).join(" ")));
+  await page.fill("#received-text", text.split("\n").map((l, i) => (i === lead ? `- ${l}` : l)).join("\n"));
+  c = await compared(() => page.click("#compare"));
+  want(lead >= 0 && c.outcome === "same" && /What you received alone has a dash at the start of 1 line\b/.test(c.text), `a dash left out is not named: ${JSON.stringify(c)}`);
   c = await compared(give("printed.pdf", Buffer.from("%PDF-1.7")));
   want(/cannot read the words printed in a PDF/.test(c.error), `a PDF: ${JSON.stringify(c)}`);
   want((await page.evaluate(() => window.VERDICT.outcome)) === "valid", "the comparison changed the verdict");

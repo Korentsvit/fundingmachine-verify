@@ -459,9 +459,9 @@ From 20 October 2026 `page/release.json` pinned v0.2.0 (commit c29b66d,
 wheel SHA-256 `c115240d...`), the first release the page can run. From
 31 October 2026 it pinned v0.3.1 (commit c5180a2, wheel SHA-256
 `af5aee77...`), and from 4 November 2026 v0.4.0 (commit ff49ada, wheel
-SHA-256 `1c78ab93...`). Since 25 December 2026 it pins v0.5.0 (commit
-d063295, wheel SHA-256 `120ceb98...`), the newest release, after its
-published files matched the ones its pre-release checks built. CI also builds the page with the pin, the wheel taken from the release's own
+SHA-256 `1c78ab93...`). On 25 December 2026 it pinned v0.5.0 (commit d063295,
+wheel SHA-256 `120ceb98...`), and since that evening it pins v0.6.0 (commit
+9487867, wheel SHA-256 `0897f351...`), the newest release, after its published files matched the ones its pre-release checks built. CI also builds the page with the pin, the wheel taken from the release's own
 address, and runs the five cases on it. For a pinned page the first case
 also requires the page to name the release by its tag, address and commit,
 to find the pinned hash in the wheel it loaded, and to give the install
@@ -636,7 +636,8 @@ the public example against the real explorers, the timeline against
 `anchors.json`, a certificate from the Certify page dropped in with its
 document and events (`verdicts/certificates/2026-12-25T0302Z`, where every
 check must pass), a certificate PDF that carries its text and its authorship
-map (every part must be marked), and every anchor of the mirror at the anchors page's own
+map (every part must be marked), a certificate whose issuer replaced its key,
+three certificates in one drop, and every anchor of the mirror at the anchors page's own
 commit with the Ledger's record compared.
 
 ## 13. The application received, against the certified text
@@ -673,6 +674,8 @@ The certificate page (section 12) therefore compares the two word by word.
    characters, ligatures, and the forms of quotation marks and dashes do not
    count, nor does a dash that opens a line before a letter, as in a list,
    unless a figure stands in the next three words: there it can be a minus.
+   A dash left out that only one of the texts has is named under the verdict
+   with the words after it, because it can be a minus before an amount in words.
    Capital letters, accents, superscripts and look-alike letters of
    other alphabets do. A word broken at a line's end is joined only into a
    word the certified text has, and its hyphen dropped only between letters.
