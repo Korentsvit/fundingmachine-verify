@@ -203,7 +203,8 @@ def _run(req: dict):
         return certificate.verify(raw, exported_file=file_bytes, header_sources=_sources(req),
                                   network=NETWORKS[req.get("network", "mainnet")], roots=_certs(req.get("roots"), "roots"),
                                   extra_certs=_certs(req.get("chain"), "chain"), crls=_crls(req.get("crls")), subject=label,
-                                  events=events)
+                                  events=events,
+                                  authorship_file=_b64(req["authorship_file"], "authorship_file") if "authorship_file" in req else None)
     if kind == "chain":
         events = req.get("events")
         if not isinstance(events, list):

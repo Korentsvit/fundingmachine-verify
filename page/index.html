@@ -64,6 +64,7 @@ button:disabled{opacity:.55;cursor:default}
 .table{width:100%;border-collapse:collapse;font-size:.92rem}
 .table th,.table td{border-bottom:1px solid var(--line);padding:.35rem .4rem;text-align:left;vertical-align:top}
 .table td{white-space:nowrap;font-variant-numeric:tabular-nums}
+.table td.said{white-space:pre-wrap;min-width:16rem}
 .scroll{overflow:auto;max-height:28rem}
 details{border-top:1px solid var(--line);padding:.35rem 0}
 summary{cursor:pointer}
@@ -81,6 +82,15 @@ figure .read{min-height:3.2rem;margin:.5rem 0 0;font-size:.92rem;max-width:none}
 figure .sum{font-size:1.05rem;margin:0 0 .5rem;max-width:none}
 .legend{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;font-size:.86rem;color:#b9c8c5;margin:.25rem 0 0}
 .legend svg{display:inline-block;width:1.6rem;height:.9rem;vertical-align:middle;margin-right:.3rem}
+.words{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.25rem;margin:1rem 0;max-height:36rem;overflow:auto;white-space:pre-wrap}
+.words p{margin:0 0 .6rem;max-width:44rem;min-height:1em}
+mark{color:inherit;background:none;text-decoration-line:underline;text-decoration-thickness:2px;text-underline-offset:.22em}
+mark.human_typed{text-decoration:none}
+mark.imported{text-decoration-style:dotted;text-decoration-color:var(--warn)}
+mark.tool_generated{text-decoration-style:solid;text-decoration-color:var(--accent);background:var(--code)}
+mark.tool_edited{text-decoration-style:dashed;text-decoration-color:var(--accent)}
+.key{list-style:none;margin:.75rem 0;padding:0}
+.key li{margin:.25rem 0}
 .note{border-left:3px solid var(--accent);padding-left:1rem}
 </style>
 </head>
@@ -111,6 +121,10 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
       <span class="muted">The document's events, if the holder gave them to you</span>
       <input type="file" id="events" accept=".json,application/json" aria-label="The document's events, JSON">
       <span class="pick" id="pick-events">Choose a file</span><span class="given" id="given-events" hidden></span></label>
+    <label class="extra" id="drop-authorship" hidden><b>The authorship map (optional)</b>
+      <span class="muted">Shows which parts of a plain text document were typed, brought in or written by a tool. A PDF can carry it</span>
+      <input type="file" id="authorship" accept=".json,application/json" aria-label="The authorship map, JSON">
+      <span class="pick" id="pick-authorship">Choose a file</span><span class="given" id="given-authorship" hidden></span></label>
   </div>
   <details>
     <summary>Choose the block headers, roots and revocation lists yourself</summary>
@@ -186,7 +200,7 @@ if (/^[0-9a-f]{40}$/i.test(asked)) location.replace(`anchors.html?commit=${asked
 
 const LIMIT = 64 * 1024 * 1024;
 const HANDOFF_ORIGINS = ["https://api.fundingmachine.ai"];
-const ROLES = ["certificate", "document", "signature", "events"];
+const ROLES = ["certificate", "document", "signature", "events", "authorship"];
 let light = () => {}; // set once the timeline is drawn; a certificate can be checked without it
 const log = (text) => $("log").append(el("li", { text }));
 
@@ -194,7 +208,11 @@ const log = (text) => $("log").append(el("li", { text }));
 // different certificates out of one file.
 const READER = `
 import base64
+from importlib.util import find_spec
 from fmverify.pdf import extract
+page_reads_map = find_spec("fmverify.authorship") is not None
+def page_enclosed(b64, name):
+    return base64.b64encode(extract(base64.b64decode(b64), name)).decode()
 def page_read(b64):
     raw = base64.b64decode(b64)
     out = {"pdf": raw.startswith(b"%PDF-"), "contract": None, "proofs": []}
@@ -226,9 +244,16 @@ def page_read(b64):
 `;
 const pyodide = loadVerifier().then(({ py, wheelHash }) => {
   py.runPython(READER);
+  const readsMap = py.globals.get("page_reads_map"); // a pinned release from before v0.5.0 reads no map
+  $("drop-authorship").hidden = !readsMap;
   window.verifyJson = (request) => verify(py, request); // the conformance run's way in (section 12.6)
-  return { py, wheelHash };
+  return { py, wheelHash, readsMap };
 });
+function enclosed(py, bytes, name) {
+  py.globals.set("CERTIFICATE", b64(bytes));
+  py.globals.set("ENCLOSED", name);
+  return Uint8Array.from(atob(py.runPython("page_enclosed(CERTIFICATE, ENCLOSED)")), (c) => c.charCodeAt(0));
+}
 function readCertificate(py, bytes) {
   py.globals.set("CERTIFICATE", b64(bytes));
   return JSON.parse(py.runPython("page_read(CERTIFICATE)"));
@@ -256,20 +281,24 @@ async function take(role, file) {
   if (file.size > LIMIT) { problem(`${file.name} is over 64 MiB, the most this page reads. The command line has no such limit on the document.`); return; }
   give(role, file.name, await file.arrayBuffer());
 }
-// One drop can carry several files. The first PDF or JSON is the certificate, a .sig file its signature, a JSON file
-// that holds events the history, and anything else the document.
+// One drop can carry several files. The certificate is its JSON or, without one, the first PDF, a .sig file its signature, a JSON file
+// that holds events the history, one that says it is an authorship map the map, and anything else the document.
 async function sort(files) {
+  const left = [];
+  let json = false;
   for (const f of files) {
     if (/\.sig$/i.test(f.name)) { await take("signature", f); continue; }
     if (/\.json$/i.test(f.name) && f.size <= LIMIT) {
       let doc = null;
       try { doc = JSON.parse(await f.text()); } catch { /* the verifier says why it cannot be read */ }
       if (Array.isArray(doc) || (doc && Array.isArray(doc.events) && !doc.contract)) { await take("events", f); continue; }
-      await take("certificate", f); continue;
+      if (doc && typeof doc.contract === "string" && doc.contract.startsWith("authorship-map/")) { await take("authorship", f); continue; }
+      await take("certificate", f); json = true; continue;
     }
-    await take(/\.pdf$/i.test(f.name) && !files.some((x) => x !== f && /\.json$/i.test(x.name)) && f === files.find((x) => /\.pdf$/i.test(x.name))
-      ? "certificate" : "document", f);
+    left.push(f);
   }
+  const pdf = json ? null : left.find((f) => /\.pdf$/i.test(f.name)); // with the certificate's JSON given, a PDF is the document
+  for (const f of left) await take(f === pdf ? "certificate" : "document", f);
 }
 for (const role of ROLES) {
   $(role).addEventListener("change", () => take(role, $(role).files[0]));
@@ -321,7 +350,9 @@ if (window.opener) for (const o of HANDOFF_ORIGINS) window.opener.postMessage({ 
 // ---- The verdict, laid out as the links of the chain. Every status is the verifier's own; this only groups them.
 const STEPS = [
   { title: "The document", ids: /\.file$/,
-    holds: "The file you gave is, byte for byte, the one the certificate covers.",
+    holds: (cs) => (cs.some((c) => c.data && c.data.from_pdf)
+      ? "The text file inside the PDF is, byte for byte, the one the certificate covers. The PDF's printed pages were not compared with it."
+      : "The file you gave is, byte for byte, the one the certificate covers."),
     none: (c) => (c.covers ? "You gave no document, so nothing here compared one. The certificate covers the file with the SHA-256 "
       + `${c.covers}.` : "This kind of certificate covers a writing record. It names no document file to compare.") },
   { title: "The issuer's signature", ids: /\.(proof|signature|contract|form|schema|parse|pdf|scope_statement|signature_statement|meaning|authorship_arithmetic|pseudonym|unknown_fields)$/,
@@ -338,6 +369,8 @@ const STEPS = [
   { title: "The writing history", ids: /\.(chain|authorship_map|chain_statements|index)$/,
     holds: "The events you gave follow one another unbroken and say what the certificate says.",
     none: () => "You gave no events, so what the certificate says of the writing itself rests on the issuer's signature." },
+  { title: "Who wrote which part", ids: /\.(authorship_file|authorship_text)$/, only: true,
+    holds: "The map is the one the issuer signed, and its parts fit your document. The text is marked above.", none: () => "" },
 ];
 function stepOf(checks) {
   const has = (s) => checks.some((c) => c.status === s);
@@ -351,10 +384,11 @@ function chainOf(verdict, cert) {
   const list = el("ol", { class: "steps" });
   for (const s of STEPS) {
     const mine = verdict.checks.filter((c) => s.ids.test(c.id));
+    if (s.only && !mine.length) continue; // shown only to a reader who gave what it needs
     mine.forEach((c) => left.delete(c));
     const [cls, tone, word] = stepOf(mine);
     const li = el("li", { class: cls }, el("h3", {}, el("span", { text: `${s.title}: ` }), el("span", { class: `status ${tone}`, text: word })));
-    li.append(el("p", { text: cls === "holds" || cls === "warning" ? s.holds : cls === "none" ? s.none(cert)
+    li.append(el("p", { text: cls === "holds" || cls === "warning" ? (typeof s.holds === "string" ? s.holds : s.holds(mine)) : cls === "none" ? s.none(cert)
       : cls === "fails" ? "This link does not hold. The reasons are below." : "Some of this link was checked. What was not is named below." }));
     if (mine.length) {
       const d = el("details", {}, el("summary", { text: mine.length === 1 ? "The check" : `The ${mine.length} checks` }), checkList(mine));
@@ -364,6 +398,47 @@ function chainOf(verdict, cert) {
     list.append(li);
   }
   return { list, left: [...left] };
+}
+// The certified text with each part's origin, as the verifier placed it: positions are code points. Nothing here decides
+// an origin, and the text is the reader's own file.
+const ORIGINS = {
+  human_typed: ["Typed", "typed by a person in the writing environment"],
+  imported: ["Brought in", "pasted, or already there when the record began. The record does not say who wrote it"],
+  tool_generated: ["Written by a tool", "supplied by a tool in the writing environment"],
+  tool_edited: ["Changed by a tool", "existing text a tool rewrote"],
+};
+function marked(verdict, bytes) {
+  const c = verdict.checks.find((x) => x.id === "certificate.authorship_text" && x.status === "pass");
+  if (!c || !bytes || verdict.outcome === "invalid") return [];
+  const text = [...new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)];
+  const { parts } = c.data;
+  const total = parts.reduce((n, p) => n + p.end - p.start, 0);
+  const statements = Math.max(0, ...parts.map((p) => p.statement));
+  const key = el("ul", { class: "key" });
+  for (const [origin, [name, means]] of Object.entries(ORIGINS)) {
+    const mine = parts.filter((p) => p.origin === origin).reduce((n, p) => n + p.end - p.start, 0);
+    key.append(el("li", {}, el("mark", { class: origin, text: name }),
+      el("span", { text: `: ${mine.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} characters, ${means}.` })));
+  }
+  const words = el("div", { class: "words", tabindex: "0", role: "region", "aria-label": "The document's text, marked by origin" });
+  const body = el("tbody");
+  let line = null;
+  let at = 0;
+  for (const p of parts) {
+    if (p.statement !== at) { line = el("p"); words.append(line); at = p.statement; }
+    const said = text.slice(p.start, p.end).join("");
+    const [name] = ORIGINS[p.origin];
+    line.append(el("mark", { class: p.origin, title: name, text: said }));
+    body.append(el("tr", {}, el("td", { text: String(p.statement) }), el("td", { text: name }),
+      el("td", { text: (p.end - p.start).toLocaleString("en-GB") }), el("td", { class: "said", text: said })));
+  }
+  const head = el("tr", {}, ...["Statement", "Origin", "Characters", "Text"].map((h) => el("th", { scope: "col", text: h })));
+  return [el("h2", { text: "Who wrote which part" }), key, words,
+    el("details", {}, el("summary", { text: `The same as a table: ${parts.length} ${parts.length === 1 ? "part" : "parts"} in ${statements} ${statements === 1 ? "statement" : "statements"}` }),
+      el("div", { class: "scroll" }, el("table", { class: "table" }, el("thead", {}, head), body))),
+    el("div", { class: "note" }, el("h3", { text: "What this shows" }), el("p", { text: "Where each part entered this writing environment, as the issuer recorded and signed it. The signed map holds lengths, not words: "
+      + "its parts fit this document exactly, and only the holder of the document's key can prove that these are the very characters recorded. "
+      + "Every character is counted, spaces included, and deleted text is not. It is not a test for AI: text written elsewhere, by a person or a tool, and pasted in is marked as brought in." }))];
 }
 // How far the certificate's time rests on anyone but its issuer: said beside the outcome, because a certificate
 // younger than its anchor is valid all the same.
@@ -386,6 +461,7 @@ async function render(verdict, x) {
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);
   if (x.cert.scope) out.append(el("p", { text: `The certificate's own statement of its scope: "${x.cert.scope}"` }));
+  out.append(...marked(verdict, x.document));
   out.append(el("h2", { text: "Link by link" }), list);
   if (left.length) out.append(el("h3", { text: "Other checks" }), checkList(left));
   out.append(...listSection("Relied on", verdict.relies_on || []), ...listSection("Does not establish", verdict.does_not_establish || []));
@@ -413,7 +489,7 @@ $("check").addEventListener("submit", async (ev) => {
   if (!given.certificate) { problem("Give the certificate first: its PDF, or its JSON file."); $("certificate").focus(); return; }
   $("go").disabled = true;
   try {
-    const { py } = await pyodide;
+    const { py, readsMap } = await pyodide;
     const cert = readCertificate(py, given.certificate.bytes);
     const record = /^record-certificate\//.test(cert.contract || "");
     if (record && !cert.pdf && !given.signature) throw new Error("this record certificate keeps its signature in a second file. Add certificate.sig, or give the PDF, which carries both");
@@ -430,6 +506,9 @@ $("check").addEventListener("submit", async (ev) => {
       if (!Array.isArray(req.events)) throw new Error(`${given.events.name} holds no list of events`);
       words.push("--events", quote(given.events.name));
     }
+    if (given.authorship && (record || !readsMap)) {
+      log(`${given.authorship.name} was not checked: ${record ? "a record certificate names no authorship map" : "the verifier on this page does not read authorship maps yet"}.`);
+    } else if (given.authorship) { req.authorship_file = b64(given.authorship.bytes); words.push("--authorship", quote(given.authorship.name)); }
     if (document.querySelector("input[name=roots]:checked").value === "file") {
       const fs = [...$("roots-file").files];
       if (!fs.length) throw new Error("choose one or more PEM files, or use the roots this page ships");
@@ -453,8 +532,10 @@ $("check").addEventListener("submit", async (ev) => {
     if (answer.error) { $("result").replaceChildren(couldNotCheck(answer)); $("result").hidden = false; }
     else {
       const html = answer.html;
+      const file = answer.checks.find((c) => c.id === "certificate.file");
+      const within = !req.file && file && file.status === "pass" && file.data && file.data.from_pdf;
       delete answer.html;
-      await render(answer, { ...got, cert, html, roots: req.roots, command: words.join(" ") });
+      await render(answer, { ...got, cert, document: req.file ? given.document.bytes : within ? enclosed(py, given.certificate.bytes, within) : null, html, roots: req.roots, command: words.join(" ") });
       light(answer.outcome === "valid" ? cert.anchor_root : null);
       log("Done.");
     }

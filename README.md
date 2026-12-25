@@ -144,6 +144,9 @@ python -m pip install .
 fm-verify certificate certificate.pdf --file proposal.pdf --events events.json \
     --headers-chain blockchain_headers --roots digicert-root.pem --roots sectigo-root.pem --html report.html
 
+# Which parts were typed, brought in or written by a tool: the full authorship map
+fm-verify certificate certificate.json --file application.txt --authorship authorship.json
+
 # An event chain, and with a disclosed key and text, every keyed hash
 fm-verify chain events.json [--disclosure journal.json]
 

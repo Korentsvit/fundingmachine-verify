@@ -20,8 +20,10 @@ it ran:
    other statements about the chain (sessions, tools, evidence, the sign
    event's file and declaration) are compared with the chain as well.
 
-Two checks are added: the authorship percentages must follow from the counts
-by the document's rounding rule, and fields this verifier does not
+Three checks are added. A holder may hand over the full authorship map, which
+must be the one map_sha256 names, and its parts are then laid over the
+certified text where the file's form allows it (authorship.py). The authorship percentages must follow from the counts
+by the document's rounding rule. Fields this verifier does not
 understand are reported, never ignored silently.
 
 ledger-certificate/v0.1 (docs/CERTIFICATE.md, Version 0.1, read 19 October
@@ -62,6 +64,7 @@ CONTRACT = "ledger-certificate/v0"
 CONTRACT_V01 = "ledger-certificate/v0.1"
 CONTRACT_V02 = "ledger-certificate/v0.2"
 CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02)
+ENCLOSED_TEXT = "application.txt"  # the name under which a certificate PDF carries the text it covers
 MEANINGS = ("authorship", "review", "approval", "responsibility")  # docs/EVENT_CONTRACT.md, v0.1
 SCOPE_STATEMENT = ("This record shows how this document was written in this environment; it does not detect AI, "
                    "certify originality, or prove what the author consulted elsewhere.")
@@ -284,18 +287,29 @@ def verify(
     subject: str | None = None,
     checked_at: str | None = None,
     events: list | None = None,
+    authorship_file: bytes | None = None,
 ) -> Verdict:
     """``events`` is the document's event chain (ledger-event/v0), at least up
-    to the sign event; with it, step 7 runs."""
+    to the sign event; with it, step 7 runs. ``authorship_file`` is the full
+    authorship map as its holder saved it (authorship.py); without one, the
+    authorship.json a certificate PDF carries, if any, is read. Without
+    ``exported_file``, the application.txt such a PDF carries is taken only
+    when it is the certified document, byte for byte."""
+    enclosed: bytes | None = None
     checks: list[Check] = []
     bad = {o: "The certificate does not hold: see the failing checks." for o in Outcome}
     if cert_bytes.startswith(b"%PDF-"):
         from . import pdf
 
         try:
+            # The PDF may carry the full authorship map too. A map given beside it is the reader's own choice, and is used instead.
+            if authorship_file is None and pdf.holds(cert_bytes, "authorship.json"):
+                authorship_file = pdf.extract(cert_bytes, "authorship.json")
+            if exported_file is None and pdf.holds(cert_bytes, ENCLOSED_TEXT):
+                enclosed = pdf.extract(cert_bytes, ENCLOSED_TEXT)
             cert_bytes = pdf.extract(cert_bytes)
         except (pdf.PdfError, ValueError, IndexError) as exc:
-            checks.append(Check("certificate.pdf", Status.FAIL, "no single certificate.json could be taken from the PDF", reasons=[str(exc)]))
+            checks.append(Check("certificate.pdf", Status.FAIL, "no single certificate.json could be taken from the PDF, or a file it carries beside it cannot be read", reasons=[str(exc)]))
             return make_verdict("certificate", subject or "certificate PDF", checks, bad, LIMITS, checked_at)
         checks.append(Check("certificate.pdf", Status.PASS,
                             f"certificate.json taken from the PDF's embedded files ({len(cert_bytes)} bytes, SHA-256 {sha256(cert_bytes).hex()})",
@@ -343,7 +357,13 @@ def verify(
 
     # 3. The exported file.
     doc = subj.get("document") or {}
-    if exported_file is not None:
+    from_pdf = enclosed is not None and sha256(enclosed).hex() == doc.get("exported_sha256") and len(enclosed) == doc.get("byte_length")
+    if from_pdf:
+        exported_file = enclosed
+        checks.append(Check("certificate.file", Status.PASS,
+                            f"the {ENCLOSED_TEXT} the PDF carries is the exported document: SHA-256 {doc['exported_sha256']}, {len(enclosed)} bytes",
+                            reasons=["the PDF's printed pages were not compared with it"], data={"from_pdf": ENCLOSED_TEXT}))
+    elif exported_file is not None:
         actual = sha256(exported_file).hex()
         if actual == doc.get("exported_sha256") and len(exported_file) == doc.get("byte_length"):
             checks.append(Check("certificate.file", Status.PASS, f"the file presented is the exported document: SHA-256 {actual}, {len(exported_file)} bytes"))
@@ -353,7 +373,9 @@ def verify(
                                          f"certificate: SHA-256 {doc.get('exported_sha256')}, {doc.get('byte_length')} bytes"]))
     else:
         checks.append(Check("certificate.file", Status.NOT_CHECKED, "no exported file was presented",
-                            reasons=["the verdict is about the certificate, not about any file you hold"], required=False))
+                            reasons=["the verdict is about the certificate, not about any file you hold"]
+                            + ([f"the {ENCLOSED_TEXT} the PDF carries is not the document the certificate covers"] if enclosed is not None else []),
+                            required=False))
 
     # 4 to 6. The hourly root and its anchor.
     lr = subj.get("ledger_root")
@@ -432,8 +454,12 @@ def verify(
     else:
         checks.extend(_check_chain(subj, events))
 
+    # Added: the full authorship map, given as a file or recomputed from the events, laid over the certified text.
+    checks.extend(_check_map(subj, authorship_file, events, exported_file, checks))
+
     signed = subj.get("signed") or {}
-    file_part = (" The exported file presented is the one it covers." if exported_file is not None
+    file_part = (f" The {ENCLOSED_TEXT} the PDF carries is the exported file it covers; the PDF's printed pages were not compared with it." if from_pdf
+                 else " The exported file presented is the one it covers." if exported_file is not None
                  else " No exported file was presented.")
     root_part = (" The sign event is not yet in a signed hourly root, and nothing anchors it: its time is the issuer's "
                  "and the capture client's claim.")
@@ -450,6 +476,28 @@ def verify(
         Outcome.INDETERMINATE: "The certificate could not be fully checked: see the checks not run.",
     }
     return make_verdict("certificate", subject, checks, statements, LIMITS, checked_at)
+
+
+def _check_map(subj: dict, authorship_file: bytes | None, events: list | None, exported_file: bytes | None, done: list[Check]) -> list[Check]:
+    from . import authorship, ledger_events
+
+    held = {c.id for c in done if c.status is Status.PASS}
+    out: list[Check] = []
+    amap = None
+    if authorship_file is not None:
+        check, amap = authorship.check_file(authorship_file, subj)
+        out.append(check)
+    elif events is not None and "certificate.authorship_map" in held:
+        seq = subj["signed"]["seq"]
+        result = ledger_events.validate_chain([e for e in events if e["seq"] <= seq])
+        amap = ledger_events.authorship_map(result.state, seq, result.head)
+    # The issuer's word for the map is its signature, and the text is the certified one only when its hash is.
+    if amap is not None and "certificate.proof" in held and (authorship_file is not None or exported_file is not None) and (exported_file is None or "certificate.file" in held):
+        laid = authorship.check_text(amap, exported_file, subj)
+        # Asked for with a map file, the answer is always said; the events alone say it only when the parts fit.
+        if authorship_file is not None or laid.status is Status.PASS:
+            out.append(laid)
+    return out
 
 
 def _check_chain(subj: dict, events: list) -> list[Check]:

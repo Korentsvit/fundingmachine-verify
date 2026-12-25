@@ -485,6 +485,7 @@ replaces section 3's: the page's script and style are inline by hash.
 * `certificate.sig`, for a record certificate in JSON form. Without it the
   page asks for it and gives no verdict.
 * Optionally the document, the events (`{"events": [...]}` or a bare list),
+  the full authorship map,
   a headers file, PEM roots and PEM revocation lists.
 * Or the example: `certificate.pdf` of
   `verdicts/certificates/2026-10-17T2110Z`, a real certificate its holder
@@ -510,6 +511,18 @@ Bitcoin block and the writing history.
   beside the outcome that nothing outside the issuer fixes its time yet, and
   to ask for it again later.
 
+* **Who wrote which part.** Given the full authorship map, with a wheel that
+  reads it (v0.5.0 or later; an older pin hides the box and says a map handed
+  over was not checked), the page shows the document's text with each part
+  marked: typed, brought in, written by a tool, changed by a tool. The marks
+  come only from `certificate.authorship_text`, so only over the certified
+  bytes and only where the map's parts fit them. The marks are lines and
+  labels as well as colour, the same is given as a table, and a note says what
+  is counted and that this is not a test for AI. The text stays in the tab.
+* The map and the text can come inside the certificate's PDF, as
+  `authorship.json` and `application.txt`. The page then says that the PDF's
+  printed pages were not compared with them.
+
 ### 12.3 The hand-over
 
 The Ledger's own page can open this one and pass it a certificate, so that a
@@ -519,8 +532,8 @@ reader need not save and choose files.
    to it, addressed to `https://api.fundingmachine.ai` only.
 2. It accepts
    `{fm: "fm-verify/handoff", version: 1, files: [{role, name, bytes}]}` from
-   that origin only. `role` is `certificate`, `signature`, `document` or
-   `events`, and `bytes` is an `ArrayBuffer` of at most 64 MiB. A message
+   that origin only. `role` is `certificate`, `signature`, `document`,
+   `events` or `authorship`, and `bytes` is an `ArrayBuffer` of at most 64 MiB. A message
    without a certificate is ignored.
 3. Nothing is checked, and nothing fetched, until the reader presses Check.
 4. The page posts nothing else: not the outcome, and not that it was read.
@@ -572,6 +585,9 @@ section 11.6 and under the same policy. It checks:
 * one figure changed after signing, one explorer disagreeing, another
   document, and a file that is no certificate: none is valid;
 * a certificate with no root yet;
+* the authorship map, in its own file and in the PDF: every part marked as
+  the map has it, on a phone's width too, and none after an altered map; and
+  several files in one drop, each taken for what it is;
 * the hand-over, taken from the named origin and refused from another;
 * the timeline at 1280 and 390 pixels: every anchor drawn, played, read by
   key and listed, with no sideways scrolling;

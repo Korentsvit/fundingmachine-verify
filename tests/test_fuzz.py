@@ -74,6 +74,9 @@ BINARY = {
     "rfc3161-pss": (FIX / "rfc3161" / "valid-pss" / "token.tsr", lambda b: rfc3161.verify(b, roots=ROOTS)),
     "rfc3161-ed25519": (FIX / "rfc3161" / "valid-ed25519" / "token.tsr", lambda b: rfc3161.verify(b, roots=ROOTS)),
     "certificate-json": (FIX / "certificate" / "valid-anchored" / "certificate.json", lambda b: certificate.verify(b)),
+    "authorship-map": (FIX / "certificate" / "authorship-map-valid" / "authorship.json",
+                       lambda b: certificate.verify((FIX / "certificate" / "authorship-map-valid" / "certificate.json").read_bytes(), authorship_file=b)),
+    "certificate-pdf-with-files": (FIX / "certificate" / "authorship-map-in-pdf" / "certificate.pdf", lambda b: certificate.verify(b)),
     "certificate-pdf": (FIX / "certificate" / "pdf-compressed" / "certificate.pdf", lambda b: certificate.verify(b)),
 }
 

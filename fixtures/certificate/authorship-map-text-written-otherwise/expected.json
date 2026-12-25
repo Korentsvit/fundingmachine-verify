@@ -1,0 +1,16 @@
+{
+ "network": "regtest",
+ "headers_chain": [
+  {
+   "path": "../../bitcoin/regtest/certificate-headers-0-5.bin",
+   "start": 0
+  }
+ ],
+ "roots": [
+  "../../rfc3161/pki/root.pem"
+ ],
+ "description": "The full authorship map with a document its lengths do not fit, from a capture client: the map holds, the text is not marked, and the certificate stays valid",
+ "outcome": "valid",
+ "authorship": "authorship.json",
+ "file": "exported.txt"
+}

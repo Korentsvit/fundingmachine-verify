@@ -1,0 +1,19 @@
+{
+ "network": "regtest",
+ "headers_chain": [
+  {
+   "path": "../../bitcoin/regtest/certificate-headers-0-5.bin",
+   "start": 0
+  }
+ ],
+ "roots": [
+  "../../rfc3161/pki/root.pem"
+ ],
+ "description": "The issuer signed a map whose runs do not give its own totals",
+ "outcome": "invalid",
+ "failing": [
+  "certificate.authorship_file"
+ ],
+ "authorship": "authorship.json",
+ "file": "exported.txt"
+}
