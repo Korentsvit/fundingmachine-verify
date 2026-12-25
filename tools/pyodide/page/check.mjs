@@ -4,8 +4,10 @@
 // violation, a wrong outcome, or a page that does not say what it relied on. With playwright-core installed:
 //
 //   node check.mjs SITE MIRROR_CHECKOUT COMMIT HEADERS_FILE [chrome executable]
+//
+// With FIRST_ONLY=1 in the environment, only the first case: for the whole mirror, too large to repeat five times.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { answerExplorers, cors, headersOf, serve } from "./site.mjs";
@@ -17,9 +19,7 @@ const { server, origin } = await serve(site);
 
 // The local copies.
 const anchorsDir = join(mirror, "anchors");
-const bySha = new Map();
-const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); statSync(p).isDirectory() ? walk(p) : bySha.set(createHash("sha256").update(readFileSync(p)).digest("hex"), p); } };
-walk(anchorsDir);
+const shaOf = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const heights = headersOf(headersFile);
 
 async function run(name, { query = `?commit=${commit}`, alter = {}, expect, viewport }) {
@@ -42,8 +42,8 @@ async function run(name, { query = `?commit=${commit}`, alter = {}, expect, view
     asked.add("record");
     const path = u.searchParams.get("path");
     if (alter.recordMissing && path === alter.recordMissing) return route.fulfill({ status: 404, headers: cors, body: "{}" });
-    const file = bySha.get(u.searchParams.get("sha256") || "");
-    if (!file || file !== join(anchorsDir, ...path.split("/"))) return route.fulfill({ status: 404, headers: cors, body: "{}" });
+    const file = join(anchorsDir, ...path.split("/"));
+    if (path.includes("..") || !existsSync(file) || shaOf(file) !== u.searchParams.get("sha256")) return route.fulfill({ status: 404, headers: cors, body: "{}" });
     return route.fulfill({ status: 200, headers: cors, body: readFileSync(file) });
   });
   await answerExplorers(page, heights, asked, alter);
@@ -87,6 +87,7 @@ failed += await run("the mirror at the commit, both explorers, the record compar
     ...(console.log(`     ${anchors(v).length} anchors, ${confirmed(v).length} confirmed in Bitcoin, ${s.headerRows} headers`) || []),
   ],
 });
+if (process.env.FIRST_ONLY) { server.close(); process.exit(failed ? 1 : 0); }
 failed += await run("one explorer gives another block's header: the verifier finds the disagreement", {
   alter: { headerHost: "blockstream.info", headerHeight: [...heights.keys()][0] },
   expect: (v) => (v.outcome === "invalid" ? [] : [`outcome ${v.outcome || v.error}, expected invalid`]),

@@ -92,6 +92,12 @@ jobs:
           node check.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/mirror" 98e2443bacfafb4dc46c9d4f7f28053867c4f9f6 \
             "$GITHUB_WORKSPACE/verdicts/ledger-anchors/2026-10-17T1218Z/headers.txt"
           node certificate.mjs "$RUNNER_TEMP/site" "$GITHUB_WORKSPACE"
+          # the whole mirror, as the page asks for it by default: the newest filed verdict's commit and headers
+          newest=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["default_commit"])' "$RUNNER_TEMP/site/site.json")
+          verdict=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["verdict"])' "$RUNNER_TEMP/site/anchors.json")
+          git -C "$RUNNER_TEMP/mirror" checkout --quiet "$newest"
+          FIRST_ONLY=1 node check.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/mirror" "$newest" \
+            "$GITHUB_WORKSPACE/verdicts/ledger-anchors/$verdict/headers.txt"
       - name: Deploy those files
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

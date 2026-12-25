@@ -394,6 +394,12 @@ from those copies. It checks five cases:
 * a commit the mirror lacks: "Could not check";
 * a 390-pixel screen: no sideways scrolling.
 
+The first case also runs on the whole mirror at the page's default commit,
+the newest filed verdict's. On 25 December 2026 the first live check found
+that the page could no longer do this: the mirror had grown past 100 MB, more
+than one JSON string can carry into Python. The page now passes each file on
+its own, and this case keeps it so.
+
 On 17 October 2026 the built page also ran against the real hosts, from the
 Verifier session. It reached the command line's verdict (32 anchors, 31
 confirmed in Bitcoin), the record holding the same bytes for all 161
@@ -435,8 +441,8 @@ checkout:
    The build downloads the wheel from the release's own address (or takes
    the local copy given with `--wheel`). It refuses the wheel unless its
    name and SHA-256 are the pinned ones. It also refuses a release whose
-   wheel does not define what the pages import (`verify_json` and
-   `bitcoin_heights` in `fmverify/api.py`, `extract` in `fmverify/pdf.py`,
+   wheel does not define what the pages import (`verify`, `verify_json`
+   and `bitcoin_heights` in `fmverify/api.py`, `extract` in `fmverify/pdf.py`,
    read without running them).
 3. The page then shows the release by its tag, its address and its commit.
    Its command line installs that wheel by its address with the pinned hash

@@ -621,7 +621,8 @@ const span = (list) => `from ${dayText(list[0].t, true)} to ${dayText(list[list.
 const filed = Date.parse(record.verdict.replace(/T(\d\d)(\d\d)Z$/, "T$1:$2:00Z"));
 $("fig-note").append(
   el("p", { text: `${plural(records.length, "anchor")} of records: every anchor in the Ledger's public mirror, ${span(records)}. Each is one root over the hashes of `
-    + "FundingMachine's own published records: its rulings, its decisions and its release manifests. None of them is a certificate, a document or a customer." }),
+    + "FundingMachine's own published records: its rulings, its decisions and its release manifests. None of them is a certificate, a document or a customer."
+    + (records.length > waits.length ? ` ${records.length - waits.length} of them had no Bitcoin block yet, and are drawn hollow.` : "") }),
   ...(hours.length ? [el("p", { text: `${plural(hours.length, "certificate hour")}: every anchored hour in the Ledger's public listing, ${span(hours)}. Each is one root over the hourly roots `
     + "that issuers signed. A certificate rests on one of these. The number counts hours, and one hour can hold any number of certificates, or none." })] : []),
   el("p", { text: `${plural(blocksOf, "Bitcoin block")}: one block can confirm several anchors. An anchor can be in several blocks, and only the first is counted and drawn.` }),

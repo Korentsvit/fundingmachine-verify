@@ -114,7 +114,7 @@ relied on. The command line gives the same verdict, and remains the proof.</p>
 // (site.json names them; common.mjs loads them). Fetched from elsewhere: the mirror's files, the Ledger's record and
 // the block headers, and only those, under the page's Content Security Policy.
 import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable,
-  installLine, listSection, loadVerifier, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
+  installLine, listSection, loadVerifier, reportFrame, sha256, shippedRoots, showBuild, site, verifyFiles } from "./common.mjs";
 const MIRROR = "https://raw.githubusercontent.com/Korentsvit/fundingmachine-anchors";
 const RECORD = "https://fundingmachine-ledger.vercel.app/api/anchors";
 const log = (text) => { $("log").append(el("li", { text })); $("log").scrollTop = 1e9; };
@@ -287,9 +287,8 @@ $("form").addEventListener("submit", async (ev) => {
     const { headers, headerFiles, headerNote, headerArgs, headerRows } = await gatherHeaders(mode, heights, $("headers-file").files[0], log);
     log("Verifying.");
     await new Promise((ok) => setTimeout(ok, 30));
-    const req = { kind: "ledger-anchor-set", label: `Korentsvit/fundingmachine-anchors at ${commit}`, headers, roots, render: "html", files: {} };
-    for (const [p, d] of files) req.files[p] = b64(d);
-    const answer = verify(py, req);
+    const req = { kind: "ledger-anchor-set", label: `Korentsvit/fundingmachine-anchors at ${commit}`, headers, roots, render: "html" };
+    const answer = verifyFiles(py, req, files);
     if (answer.error) {
       $("result").replaceChildren(couldNotCheck(answer));
       $("result").hidden = false;

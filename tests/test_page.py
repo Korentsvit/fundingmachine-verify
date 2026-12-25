@@ -223,5 +223,5 @@ def test_a_release_whose_wheel_lacks_what_the_pages_import_is_refused():
 
     api, pdf = ((ROOT / "src" / "fmverify" / f"{n}.py").read_text(encoding="utf-8") for n in ("api", "pdf"))
     assert build_page.page_can_run(wheel(api=api, pdf=pdf)) == []
-    assert build_page.page_can_run(wheel(api="def verify_json(s):\n    pass\n", pdf=pdf)) == ["bitcoin_heights"]
-    assert build_page.page_can_run(wheel()) == ["verify_json", "bitcoin_heights", "extract"]
+    assert build_page.page_can_run(wheel(api="def verify_json(s):\n    pass\n", pdf=pdf)) == ["verify", "bitcoin_heights"]
+    assert build_page.page_can_run(wheel()) == ["verify", "verify_json", "bitcoin_heights", "extract"]

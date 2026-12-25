@@ -52,13 +52,25 @@ export async function loadVerifier() {
   const wheel = await get(site.wheel.file);
   const wheelHash = await sha256(wheel);
   py.unpackArchive(wheel, "wheel");
-  py.runPython("from fmverify.api import verify_json, bitcoin_heights\nimport json");
+  py.runPython("from fmverify.api import verify, verify_json, bitcoin_heights\nimport json");
   return { py, wheelHash };
 }
 
 export function verify(py, request) {
   py.globals.set("REQUEST", JSON.stringify(request));
   return JSON.parse(py.runPython("verify_json(REQUEST)"));
+}
+
+// The same with the request's `files` given as a Map of bytes. The public mirror is over 100 MB, more than one JSON
+// string can carry into Python, so each file crosses on its own.
+export function verifyFiles(py, request, files) {
+  py.runPython("import base64\nFILES = {}\ndef page_file(path, data):\n    FILES[path] = base64.b64encode(data.to_bytes()).decode('ascii')");
+  const put = py.globals.get("page_file");
+  for (const [path, data] of files) put(path, new Uint8Array(data));
+  put.destroy();
+  py.globals.set("REQUEST", JSON.stringify(request));
+  try { return JSON.parse(py.runPython("json.dumps(verify({**json.loads(REQUEST), 'files': FILES}), ensure_ascii=False)")); }
+  finally { py.runPython("FILES = {}"); }
 }
 
 export function bitcoinHeights(py, proofs) {
