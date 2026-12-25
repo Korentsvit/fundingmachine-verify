@@ -211,7 +211,6 @@ const READER = `
 import base64
 from importlib.util import find_spec
 from fmverify.base58 import ed25519_did_key
-from fmverify.base58 import ed25519_did_key
 from fmverify.pdf import extract
 page_reads_map = find_spec("fmverify.authorship") is not None
 def page_enclosed(b64, name):
@@ -234,12 +233,12 @@ def page_read(b64):
         out["contract"] = text(s.get("contract"))
         a = at(s, "ledger_root", "anchor")
         out.update(has_root=isinstance(at(s, "ledger_root"), dict), has_anchor=isinstance(a, dict), anchor_root=text(at(a, "root")),
-                   issuer=text(at(c, "issuer", "id")), covers=text(at(s, "document", "exported_sha256")), scope=text(s.get("scope_statement")))
+                   issuer=text(at(c, "issuer", "id")), issued=text(at(c, "validFrom")), covers=text(at(s, "document", "exported_sha256")), scope=text(s.get("scope_statement")))
         proof = at(a, "opentimestamps", "proof_b64")
     else:
         a = at(c, "anchor")
         out.update(contract=text(at(c, "contract")), has_root=True, has_anchor=True, anchor_root=text(at(a, "root")),
-                   issuer=text(at(c, "issuer", "public_key")), covers=None, scope=text(at(c, "scope_statement")))
+                   issuer=text(at(c, "issuer", "public_key")), issued=text(at(c, "issued_at")), covers=None, scope=text(at(c, "scope_statement")))
         proof = at(a, "opentimestamps_b64")
     if isinstance(proof, str):
         out["proofs"] = [proof]
@@ -455,8 +454,8 @@ function whoseKey(first, issuer) {
 // Whether the Ledger made the key (its docs/KEYS.md, Is a key ours): asked only when the reader presses, and only for this
 // key. The answer is the Ledger's word, so it stands beside the verdict and changes nothing in it.
 const KEYS = "https://fundingmachine-ledger.vercel.app/api/keys";
-const day = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) throw new Error("a time in the answer cannot be read"); return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`; };
-async function askKey(did) {
+const day = (iso) => { const d = new Date(typeof iso === "string" ? iso : NaN); if (Number.isNaN(d.getTime())) throw new Error("a time in the answer cannot be read"); return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`; };
+async function askKey(did, issued) {
   const r = await fetch(`${KEYS}?did=${encodeURIComponent(did)}`, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20000) });
   const said = await r.json();
   if (r.status === 404 && said && said.error && said.error.code === "key_unknown") {
@@ -465,6 +464,9 @@ async function askKey(did) {
   const k = r.status === 200 && said && said.contract === "ledger-keys/v0" && said.key;
   if (!k || k.did !== did) throw new Error(`the Ledger answered in a way this page does not read (status ${r.status})`);
   if (k.status === "active") return [true, "Yes.", "The Ledger made this key and signs with it today."];
+  if (k.status === "retired" && !(new Date(issued || NaN) <= new Date(k.until))) {
+    return [false, "Take care.", `The Ledger made this key and stopped signing with it on ${day(k.until)}. This certificate ${issued ? `says it was issued on ${day(issued)}, after that` : "does not say when it was issued"}. Ask the Ledger about it before you rely on it.`];
+  }
   if (k.status === "retired") return [true, "Yes.", `The Ledger made this key and stopped signing with it on ${day(k.until)}. What it signed before then still counts.`];
   if (k.status === "compromised") {
     return [false, "Take care.", `The Ledger made this key, and the key leaked. The Ledger recorded the leak on ${day(k.compromised_at)}, and it can have happened earlier. `
@@ -472,14 +474,14 @@ async function askKey(did) {
   }
   throw new Error("the Ledger gave a status this page does not know");
 }
-function keyQuestion(did) {
+function keyQuestion(did, issued) {
   const button = el("button", { type: "button", class: "secondary", id: "ask-key", text: "Ask the Ledger whether it made this key" });
   const answer = el("div", { id: "key-answer", role: "status" });
   button.addEventListener("click", async () => {
     button.disabled = true;
     answer.replaceChildren(el("p", { text: "Asking." }));
     try {
-      const [good, word, text] = await askKey(did);
+      const [good, word, text] = await askKey(did, issued);
       answer.replaceChildren(el("p", { class: good ? "" : "err" }, el("strong", { text: `${word} ` }), el("span", { text })));
     } catch (e) {
       answer.replaceChildren(el("p", {}, el("strong", { text: "Not checked. " }), el("span", { text: `The Ledger's answer could not be had: ${String(e && e.message || e)}. This says nothing about the key.` })));
@@ -505,7 +507,7 @@ async function render(verdict, x) {
   const box = el("div", { class: `outcome ${verdict.outcome}` }, el("div", { class: "word", text: verdict.outcome.toUpperCase() }),
     el("p", { text: verdict.statement }));
   const later = outside(verdict, x.cert);
-  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did) : []));
+  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued) : []));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);

@@ -145,11 +145,14 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
   await page.setInputFiles("#certificate", map_case("certificate.json"));
   want((await check(page)).v.outcome === "valid", "not valid");
   want(!asked.has(LEDGER), "the Ledger was asked before the reader pressed the button");
-  const did = JSON.parse(readFileSync(map_case("certificate.json"), "utf8")).issuer.id;
+  const { validFrom, issuer: { id: did } } = JSON.parse(readFileSync(map_case("certificate.json"), "utf8"));
+  const before = new Date(new Date(validFrom) - 60000).toISOString();
   const leaked = { status: "compromised", until: "2026-11-01T00:00:00.000Z", compromised_at: "2026-11-02T10:30:00.000Z" };
   for (const [what, how, expected] of [
     ["active", say(200, key(did, { status: "active" })), "Yes. The Ledger made this key and signs with it today."],
     ["retired", say(200, key(did, { status: "retired", until: "2026-11-01T00:00:00.000Z" })), "stopped signing with it on 2026-11-01 00:00 UTC"],
+    ["retired before this certificate was issued", say(200, key(did, { status: "retired", until: before })), "Take care. The Ledger made this key and stopped signing with it on"],
+    ["retired, with no time", say(200, key(did, { status: "retired" })), "Not checked."],
     ["compromised", say(200, key(did, leaked)), "Take care. The Ledger made this key, and the key leaked. The Ledger recorded the leak on 2026-11-02 10:30 UTC"],
     ["unknown", say(404, { error: { code: "key_unknown", message: "m" } }), "No. The Ledger did not make this key"],
     ["another 404", say(404, { error: { code: "not_found", message: "m" } }), "Not checked."],
@@ -166,7 +169,7 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
     want(text.includes(expected), `${what}: ${text}`);
     want(expected !== "Not checked." || text.includes("says nothing about the key"), `${what}: ${text}`);
   }
-  want(seen.length === 10 && seen.every((u) => u === `https://${LEDGER}/api/keys?did=${encodeURIComponent(did)}`), `asked ${seen[0]}`);
+  want(seen.length === 12 && seen.every((u) => u === `https://${LEDGER}/api/keys?did=${encodeURIComponent(did)}`), `asked ${seen[0]}`);
   want((await page.evaluate(() => window.VERDICT.outcome)) === "valid", "the answer changed the verdict");
   await page.click("#example");
   await check(page);
@@ -174,6 +177,10 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
   await page.click("#ask-key");
   await page.waitForFunction(() => /No\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
   want(/did=did%3Akey%3Az6Mk/.test(seen.at(-1)), `a record certificate's key was asked for as ${seen.at(-1)}`);
+  const ours = decodeURIComponent(seen.at(-1).split("did=")[1]);
+  answer = say(200, key(ours, { status: "retired", until: "2026-01-01T00:00:00.000Z" }));
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /says it was issued on 20.*after that/.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
 });
 await run("four files in one drop: each taken for what it is", async ({ page, want }) => {
   await ready(page);
