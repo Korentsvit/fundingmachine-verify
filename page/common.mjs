@@ -24,17 +24,20 @@ export const b64 = (bytes) => {
 // A file name as a shell takes it, for the command lines the pages print.
 export const quote = (name) => (/^[A-Za-z0-9._-]+$/.test(name) ? name : `'${name.replace(/'/g, "'\\''")}'`);
 
+// Asks again after half a second, then twice as long each time: 1.5 seconds for three tries, 15.5 for six. An answer that
+// says the request itself is wrong is taken at once.
 export async function get(url, { allow404 = false, tries = 3 } = {}) {
   let last;
   for (let i = 0; i < tries; i++) {
+    if (i) await new Promise((ok) => setTimeout(ok, 500 * 2 ** (i - 1)));
     try {
       const r = await fetch(url, { credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
       if (r.status === 404 && allow404) return null;
-      if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-      return await r.arrayBuffer();
+      if (r.ok) return await r.arrayBuffer();
+      last = new Error(`${url}: HTTP ${r.status}`);
+      if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) break;
     } catch (e) {
       last = e;
-      await new Promise((ok) => setTimeout(ok, 500 * (i + 1)));
     }
   }
   throw last;

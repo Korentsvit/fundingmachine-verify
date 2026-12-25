@@ -23,7 +23,7 @@ const PARTS = new RegExp(`\\r\\n|[\\n\\r\\u2028\\u2029\\v\\f]|${WORD.source}`, "
 export const fold = (s) => [...s.normalize("NFC").replace(INVISIBLE, "")].map((c) => FOLDS.get(c) ?? c).join("");
 
 // The words of a text: what is shown, what is compared, the line each stands on, and whether a list's dash was left
-// out before it.
+// out before it: that is shown, and not compared.
 export function words(text) {
   const out = [];
   const dashes = new Set([...text.matchAll(DASHED)].map((m) => m.index + m[0].length - 1));
@@ -35,7 +35,7 @@ export function words(text) {
     turned += (raw.match(TURNS) || []).length;
     const key = fold(raw);
     if (!key || BULLET.test(key)) continue;
-    out.push({ raw: raw.replace(INVISIBLE, "").replace(TURNS, "[turns the text round]"), key, line, dashed });
+    out.push({ raw: (dashed ? "- " : "") + raw.replace(INVISIBLE, "").replace(TURNS, "[turns the text round]"), key, line, dashed });
     dashed = false;
   }
   return { list: out, invisible, turned };
@@ -50,7 +50,7 @@ export function mendBreaks(list, known) {
     const a = list[i], b = list[i + 1];
     if (b && b.line === a.line + 1 && a.key.length > 1 && a.key.endsWith("-") && !known.has(a.key)) {
       const whole = [/\p{L}-$/u.test(a.key) && /^\p{L}/u.test(b.key) ? a.key.slice(0, -1) + b.key : null, a.key + b.key].find((k) => known.has(k));
-      if (whole) { out.push({ raw: whole, key: whole, line: b.line, dashed: a.dashed }); mended += 1; i += 1; continue; }
+      if (whole) { out.push({ raw: (a.dashed ? "- " : "") + whole, key: whole, line: b.line, dashed: a.dashed }); mended += 1; i += 1; continue; }
     }
     out.push(a);
   }

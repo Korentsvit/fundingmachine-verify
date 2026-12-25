@@ -274,6 +274,9 @@ took the front address, this page was `index.html`; a link to it by commit
      The page fetches only names beginning `root.preimage`.
 
    The page states that this relies on GitHub to serve that commit's files.
+   A file GitHub or the record fails to serve (HTTP 429 or 5xx, or no
+   answer) is asked for up to six times over 15 seconds. After that the
+   check stops with an error and gives no verdict.
 2. **The second source**, unless the reader turns it off: the Ledger's own
    record at `https://fundingmachine-ledger.vercel.app/api/anchors`.
    * The page asks the record for each file by its path and SHA-256
@@ -676,6 +679,7 @@ The certificate page (section 12) therefore compares the two word by word.
    unless a figure stands in the next three words: there it can be a minus.
    A dash left out that only one of the texts has is named under the verdict
    with the words after it, because it can be a minus before an amount in words.
+   One before a changed or added word is shown with that word.
    Capital letters, accents, superscripts and look-alike letters of
    other alphabets do. A word broken at a line's end is joined only into a
    word the certified text has, and its hyphen dropped only between letters.

@@ -58,7 +58,9 @@ want(compare("Loss\nEUR\n5 m", "Loss\n- EUR\n5 m").outcome === "differs", "a min
 r = compare("Loss\n-EUR 5 m", "Loss\nEUR 5 m");
 want(r.outcome === "differs" && r.differences[0].figures, "a minus written onto a currency is not named as touching a figure");
 r = compare("Aims\n- One aim here\nLoss of\nUSD five million", "Aims\n- One aim here\nLoss of\n- USD five million");
-want(r.outcome === "same" && r.dashes.length === 1 && r.dashes[0].received && r.dashes[0].words === "USD five million", "a dash left out in one text only is not named");
+want(r.outcome === "same" && r.dashes.length === 1 && r.dashes[0].received && r.dashes[0].words === "- USD five million", "a dash left out in one text only is not named");
+r = compare("Loss of\nEUR five million", "Loss of\n- USD five million");
+want(r.outcome === "differs" && r.received[r.differences[0].b[0]].raw === "- USD" && r.count.changed === 1, "a dash left out before a changed word is not shown");
 want(!compare("- One\n- Two", "\u2013 One\n\u2013 Two").dashes.length, "dashes both texts have are named");
 want(csv([["=1+1", 'a"b', " @x", 5]]) === "\ufeff\"'=1+1\",\"a\"\"b\",\"' @x\",\"5\"\r\n", "a cell can start a formula");
 
