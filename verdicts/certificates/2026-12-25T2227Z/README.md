@@ -1,4 +1,4 @@
-# Ledger certificate, 25 December 2026, 22:26 UTC
+# Ledger certificate, 25 December 2026, 22:27 UTC
 
 The first `ledger-certificate/v0.3` the live Provenance Ledger issued: the
 tenant's signing key was replaced between the hour that holds the signature

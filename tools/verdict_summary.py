@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import scoreboard  # noqa: E402
 
 SOURCE = "https://github.com/Korentsvit/fundingmachine-verify/tree"
-COMMANDS = {"record-certificate/v0": "record-certificate", "ledger-certificate/v0": "certificate", "ledger-certificate/v0.1": "certificate"}
+COMMANDS = {"record-certificate": "record-certificate", "ledger-certificate": "certificate"}  # by contract, whatever its version
 
 
 def again(row: dict, roots: list[str]) -> str | None:
@@ -32,7 +32,8 @@ def again(row: dict, roots: list[str]) -> str | None:
     target = next((d / n for n in ("certificate.json", "certificate.pdf") if (d / n).is_file()), None)
     if target is None:
         return None
-    cmd = [sys.executable, "-m", "fmverify.cli", COMMANDS[row["contract"]], str(d if row["contract"] == "record-certificate/v0" else target)]
+    kind = row["contract"].split("/")[0]
+    cmd = [sys.executable, "-m", "fmverify.cli", COMMANDS[kind], str(d if kind == "record-certificate" else target)]
     if (d / "headers.txt").is_file():
         cmd += ["--headers", str(d / "headers.txt")]
     for r in roots:
