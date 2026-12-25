@@ -6,8 +6,8 @@
 //
 // CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
 // document.txt, events.json), as a company would hand them over. AUTHORSHIP_PDF is a certificate PDF that carries the
-// full authorship map and the text it covers. HANDOVER_DIR holds a test certificate whose issuer replaced its key
-// since the hour was sealed (certificate.json, exported.txt); it waits for Bitcoin, as test blocks are on no explorer.
+// full authorship map and the text it covers. HANDOVER_DIR holds a certificate the live Ledger issued after
+// it had replaced the key that signed the hour (certificate.json); the Ledger must know both keys.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -106,13 +106,18 @@ await run("one PDF that carries its text and its authorship map: every part mark
 });
 await run("a certificate whose issuer replaced its key since the hour was sealed", "/#certificate", async (page, want) => {
   await page.setInputFiles("#certificate", join(handover, "certificate.json"));
-  await page.setInputFiles("#document", join(handover, "exported.txt"));
   const v = await verdict(page, 120000);
   want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
   const passed = (v.checks || []).find((c) => c.id === "certificate.key_handover");
-  want(passed && passed.status === "info" && passed.data.keys.length === 2, "the two earlier keys are not named");
+  want(passed && passed.status === "info" && passed.data.keys.length === 1, "the earlier key is not named");
+  const failing = (v.checks || []).filter((c) => c.status === "fail").map((c) => c.id);
+  want(!failing.length, `failing: ${failing.join(", ")}`);
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /^(Yes|No|Take care|Not checked)\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
+  const key = await page.textContent("#key-answer");
+  want(/^Yes\./.test(key) && /earlier key/.test(key), `the Ledger's answer about both keys: ${key}`);
   await page.locator("#result").screenshot({ path: join(out, "handover.png") });
-  return `${v.outcome}, ${passed ? passed.data.keys.length : 0} earlier keys named`;
+  return `${v.outcome}, ${passed ? passed.data.keys.length : 0} earlier key named; ${key}`;
 });
 if ((await fetch(`${address}/many.html`)).ok) await run("three certificates in one drop, one of them altered, and the keys asked about", "/many.html", async (page, want) => {
   const cert = readFileSync(join(given, "certificate.json"));

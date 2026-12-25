@@ -668,7 +668,9 @@ the public example against the real explorers, the timeline against
 `anchors.json`, a certificate from the Certify page dropped in with its
 document and events (`verdicts/certificates/2026-12-25T0302Z`, where every
 check must pass), a certificate PDF that carries its text and its authorship
-map (every part must be marked), a certificate whose issuer replaced its key,
+map (every part must be marked), a certificate the Ledger issued across a key
+change (`verdicts/certificates/2026-12-25T2227Z`, where the Ledger must know
+both keys),
 three certificates in one drop, and every anchor of the mirror at the anchors page's own
 commit with the Ledger's record compared.
 
