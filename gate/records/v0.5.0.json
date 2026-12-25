@@ -1,0 +1,10 @@
+{
+  "release": "v0.5.0",
+  "path": "package",
+  "commit": "bdcb7297ccccca7d7fe797356a756cd62a1205e2",
+  "key1": {
+    "holder": "verifier",
+    "passed": true,
+    "evidence": "https://github.com/Korentsvit/fundingmachine-verify/actions/runs/51814831889"
+  }
+}
