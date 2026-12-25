@@ -206,6 +206,14 @@ await run("four files in one drop: each taken for what it is", async ({ page, wa
   want(r.v.outcome === "valid", `the PDF: ${r.v.outcome || r.v.error}`);
   if (await page.locator("#drop-authorship").isVisible()) want(await page.locator("#result .words mark").count() > 1, "the map in the PDF marks nothing");
   if (await page.locator("#drop-authorship").isVisible()) want(/printed pages were not compared/.test(await page.locator("#result .steps").textContent()), "the page does not say what the PDF's text is");
+  // The form Capture also prints: the PDF holds the certificate and the map, and the reader adds the text's own file.
+  const without = Buffer.from(readFileSync(fixture("certificate", "authorship-map-in-pdf", "certificate.pdf"), "latin1").replaceAll("(application.txt)", "(applicatioN.txt)"), "latin1");
+  await page.click("#clear");
+  await page.setInputFiles("#certificate", file("statement.pdf", without));
+  await page.setInputFiles("#document", map_case("exported.txt"));
+  const two = await check(page);
+  want(two.v.outcome === "valid", `the PDF without its text, and the text: ${two.v.outcome || two.v.error}`);
+  if (await page.locator("#drop-authorship").isVisible()) want(await page.locator("#result .words mark").count() > 1, "the PDF without its text, and the text: nothing is marked");
 });
 await run("a file that is no certificate: invalid or could not check, never valid", async ({ page, want }) => {
   await ready(page);
