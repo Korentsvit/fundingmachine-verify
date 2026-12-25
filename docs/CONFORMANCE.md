@@ -67,6 +67,7 @@ fixtures/
 | --- | --- |
 | `description` | what the case is |
 | `outcome` | `valid`, `invalid` or `indeterminate` |
+| `since` | the first release of this verifier that answers as expected, for a case an earlier one got wrong; the page's run skips it on a page pinned to an earlier release |
 | `failing` | the check ids that must fail, in order, and no others (default none) |
 | `warning` | check ids that must warn, at least (default none) |
 | `network` | `mainnet` or `regtest` |
