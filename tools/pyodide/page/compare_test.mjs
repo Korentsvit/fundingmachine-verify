@@ -24,6 +24,9 @@ const cases = [
   ["paragraphs in another order", [P3, P1, P2].join("\n"), "differs", "moved"],
   ["a paragraph taken out", [P1, P3].join("\n"), "differs", "missing"],
   ["a letter that only looks the same", T.replace("dose", "d\u043ese"), "differs", "changed"],
+  ["text turned round", T.replace("120", "\u202e021\u202c"), "differs", "changed"],
+  ["a figure in turned order, its characters the same", T.replace("120", "\u202e120\u202c"), "differs", "changed"],
+  ["a mark that turns what follows, alone", T.replace("120", "\u200f 120"), "differs", "inside"],
   ["another document", "Nothing here was ever in the other text, and nobody would think that it was.", "another", null],
   ["nothing", " \n ", "empty", null],
 ];
@@ -37,6 +40,10 @@ want(compare(T, T.replace("dose", "d\u043ese")).differences[0].alike, "a letter 
 r = compare("Cannabidiol pharmacokinetics in long-term use", "Cannabidiol pharmaco-\nkinetics in long-\nterm use");
 want(r.outcome === "same" && r.mended === 2, `words broken at a line's end: ${r.outcome}, ${r.mended}`);
 want(compare("a well known drug", "a well-\nknown drug").outcome === "differs", "a break is closed into a word the certified text does not have");
+want(compare("up to 1020 mg", "up to 10-\n20 mg").outcome === "differs", "a hyphen between two figures is dropped");
+want(compare("doses of 10-20 mg", "doses of 10-\n20 mg").outcome === "same", "a range broken at a line's end is not joined with its hyphen");
+want(compare("the CB1 receptor", "the CB-\n1 receptor").outcome === "differs", "a hyphen between a letter and a figure is dropped");
+want(compare("up to 12", "up to \u202e12\u202c").differences.length === 1 && compare("a", "\u202ea").turned === 1, "turned text is not counted");
 want(compare("\u5267\u91cf\u4e3a\u5341\u6beb\u514b", "\u5267\u91cf\u4e3a\u767e\u6beb\u514b").count.changed === 1, "a script without spaces is not compared by character");
 want(fold("\u201cx\u201d \u2013 \ufb01") === '"x" - fi' && fold("\u00b2") === "\u00b2", "folding");
 want(csv([["=1+1", 'a"b', " @x", 5]]) === "\ufeff\"'=1+1\",\"a\"\"b\",\"' @x\",\"5\"\r\n", "a cell can start a formula");

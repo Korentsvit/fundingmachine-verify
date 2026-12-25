@@ -90,6 +90,7 @@ mark.human_typed{text-decoration:none}
 mark.imported{text-decoration-style:dotted;text-decoration-color:var(--warn)}
 mark.tool_generated{text-decoration-style:solid;text-decoration-color:var(--accent);background:var(--code)}
 mark.tool_edited{text-decoration-style:dashed;text-decoration-color:var(--accent)}
+.compared{border:1px solid var(--line);border-radius:12px;padding:1rem;margin:1rem 0;background:var(--panel)}
 .versus td{white-space:normal;min-width:11rem;overflow-wrap:anywhere}
 .versus td:first-child{min-width:7rem}
 @media (max-width:40rem){.versus,.versus tbody,.versus tr,.versus td{display:block}.versus thead{display:none}.versus tr{border-bottom:1px solid var(--line);padding:.4rem 0}
@@ -481,6 +482,8 @@ async function askKey(did, issued) {
   }
   throw new Error("the Ledger gave a status this page does not know");
 }
+// What the Ledger answered about the key: true, false, or nothing yet. `told` lets the comparison say it.
+const KEY = { good: null, told: () => {} };
 function keyQuestion(did, issued) {
   const button = el("button", { type: "button", class: "secondary", id: "ask-key", text: "Ask the Ledger whether it made this key" });
   const answer = el("div", { id: "key-answer", role: "status" });
@@ -489,6 +492,7 @@ function keyQuestion(did, issued) {
     answer.replaceChildren(el("p", { text: "Asking." }));
     try {
       const [good, word, text] = await askKey(did, issued);
+      if (answer.isConnected) { KEY.good = good; KEY.told(); }
       answer.replaceChildren(el("p", { class: good ? "" : "err" }, el("strong", { text: `${word} ` }), el("span", { text })));
     } catch (e) {
       answer.replaceChildren(el("p", {}, el("strong", { text: "Not checked. " }), el("span", { text: `The Ledger's answer could not be had: ${String(e && e.message || e)}. This says nothing about the key.` })));
@@ -511,17 +515,17 @@ function outside(verdict, cert) {
 // ---- The application as the reader received it, against the certified text (section 13). The comparison is the page's own
 // work, beside the verdict and never part of it.
 const TOLD = {
-  same: (c) => ["The same words.", `All ${plural(c.certified, "word")} of the certified text are there, in the same order, and nothing else.`],
-  contains: (c) => ["The certified text is there, whole.", `All ${plural(c.certified, "word")} are there, in the same order. What you received also has ${plural(c.outside, "other word")} around them, `
+  same: (c) => ["The same words.", `All ${plural(c.certified, "word")} of the certified text are there, in the same order, and no other words were found in the text compared.`],
+  contains: (c) => ["The certified text is there, whole.", `All ${plural(c.certified, "word")} are there, in the same order. What you received also has ${plural(c.outside, "other word")} before, between or after them, `
     + "such as a form's own questions and headings. Read those below: the certificate does not cover them."],
   differs: (c) => ["Not the same text.", `Of the ${plural(c.certified, "certified word")}, ${plural(c.same, "is", "are")} where the certificate has them. ${[
     [c.changed + c.missing, "certified word is changed or missing", "certified words are changed or missing"], [c.moved, "certified word stands in another place", "certified words stand in another place"],
-    [c.inside, "word was added within the certified text", "words were added within the certified text"], [c.outside, "word stands around it", "words stand around it"],
+    [c.inside, "word was added within the certified text", "words were added within the certified text"], [c.outside, "word stands before, between or after it", "words stand before, between or after it"],
   ].filter(([n]) => n).map(([n, one, many]) => `${plural(n, one, many)}.`).join(" ")}`],
   another: (c) => ["This looks like another document.", `Only ${plural(c.same + c.moved, "word")} of the ${plural(c.certified, "certified word")} could be matched. Check that you gave the right file.`],
   empty: () => ["Nothing to compare.", "One of the two texts has no words."],
 };
-const KINDS = { changed: "Changed", missing: "Missing", inside: "Added within the text", moved: "Moved", outside: "Added around the text" };
+const KINDS = { changed: "Changed", missing: "Missing", inside: "Added within the text", moved: "Moved", outside: "Before, between or after" };
 function told(d, r) {
   const side = (list, [from, to]) => {
     const cell = el("td", { "data-side": list === r.certified ? "The certified text" : "What you received" }), about = 6, most = 60;
@@ -537,9 +541,13 @@ function told(d, r) {
   if (d.alike) kind.append(el("div", { text: "looks the same, but is made of other characters" }));
   return el("tr", {}, kind, side(r.certified, d.a), side(r.received, d.b));
 }
-function difference(r, notes) {
-  const [word, text] = TOLD[r.outcome](r.count);
-  const box = el("div", { class: `outcome ${{ same: "valid", contains: "valid", differs: "invalid" }[r.outcome] || "indeterminate"}` }, el("p", {}, el("strong", { text: word })), el("p", { text }));
+// `doubts`: why Word may show other words than were read. The text is then never called the same.
+function difference(r, notes, doubts, lead) {
+  const [word, text] = doubts.length && /same|contains/.test(r.outcome)
+    ? ["This page cannot tell.", "It read the certified words in the file, but Word can show a reader something else. Open the file, select all of its text, copy it, and paste it into the box above."]
+    : TOLD[r.outcome](r.count);
+  // Its own neutral frame: the coloured one belongs to the verdict.
+  const box = el("div", { class: "compared" }, lead, el("p", {}, el("strong", { text: word })), el("p", { text }), ...doubts.map((d) => el("p", { text: d })));
   const out = [box];
   if (r.outcome !== "another" && r.differences.length) {
     const heads = () => el("thead", {}, el("tr", {}, ...["What", "The certified text", "What you received"].map((h) => el("th", { scope: "col", text: h }))));
@@ -548,13 +556,14 @@ function difference(r, notes) {
     // A changed figure can decide a grant, so those come first.
     core.sort((p, q) => q.figures - p.figures);
     if (core.length) out.push(el("h3", { text: `${plural(core.length, "difference")}${core.length > 1 && core[0].figures ? ", figures first" : ""}` }), table(core));
-    if (around.length) { const d = el("details", {}, el("summary", { text: `${plural(around.length, "passage")} around the certified text` }), table(around)); d.open = !core.length; out.push(d); }
+    if (around.length) { const d = el("details", {}, el("summary", { text: `${plural(around.length, "passage")} before, between or after the certified text` }), table(around)); d.open = !core.length; out.push(d); }
     if (Math.max(core.length, around.length) > 500) out.push(el("p", { text: "Each table shows its first 500. The saved file has them all." }));
     const say = (list, [i, j]) => list.slice(i, j).map((w) => w.raw).join(" ");
     out.push(el("p", {}, el("span", { text: "Save: " }), download("differences.csv", csv([["What", "Has a figure", "The certified text", "What you received"],
       ...r.differences.map((d) => [KINDS[d.kind], d.figures ? "yes" : "", say(r.certified, d.a), say(r.received, d.b)])]), "text/csv")));
   }
   if (r.invisible) notes.push(`What you received holds ${plural(r.invisible, "invisible character")}, left out of the comparison.`);
+  if (r.turned) notes.push(`What you received holds ${plural(r.turned, "character")} that turn${r.turned === 1 ? "s" : ""} the order of the text round, so 12 can be shown as 21. Words with one count as different.`);
   if (r.mended) notes.push(`${plural(r.mended, "word")} broken at the end of a line ${r.mended === 1 ? "was" : "were"} joined again.`);
   out.push(el("div", { class: "note" }, el("h3", { text: "What was compared" }), el("p", { text: "Words, digits and punctuation, in their order. Line breaks, spacing, bullets, and the different forms of quotation marks and dashes do not count. "
     + "Pictures, layout and formatting were not compared. This page did the comparison on this computer. It is not part of the verdict, and the certificate covers only the certified text." }),
@@ -572,13 +581,23 @@ async function wordsOf(py, name, bytes) {
     return answer;
   } finally { py.runPython("RECEIVED = None"); }
 }
-function comparison(py, certified, first) {
+function comparison(py, certified, first, outcome) {
   const file = el("input", { type: "file", id: "received", accept: ".docx,.txt,text/plain", "aria-label": "The application you received, Word or text file" });
   const zone = el("label", { class: "extra", id: "drop-received" }, el("b", { text: "The application you received" }), el("span", { class: "muted", text: "A Word file (.docx) or a text file. " }), file,
     el("span", { class: "pick", text: "Choose a file" }));
   const pasted = el("textarea", { id: "received-text", "aria-label": "The application's text, pasted", placeholder: "For a PDF or a web form: select all of its text, copy it and paste it here" });
   const button = el("button", { type: "button", id: "compare", text: "Compare" });
   const answer = el("div", { id: "comparison", role: "status" });
+  // The comparison is only worth what the certificate is, so it opens with what is not confirmed about that.
+  const lead = () => {
+    const text = first ? "The certificate is not confirmed for this file. See the verdict above."
+      : outcome !== "valid" || KEY.good === false ? "The certificate itself is not confirmed. See the verdict above."
+        : KEY.good ? "" : "Whose key signed the certificate has not been checked. See the verdict above.";
+    const p = el("p", { class: "lead" }, el("strong", { text }));
+    p.hidden = !text;
+    return p;
+  };
+  KEY.told = () => { const old = answer.querySelector(".lead"); if (old) old.replaceWith(lead()); };
   const show = async (name, read) => {
     button.disabled = true;
     window.COMPARED = undefined;
@@ -587,8 +606,8 @@ function comparison(py, certified, first) {
     try {
       const mine = await wordsOf(py, certified.name, certified.bytes), theirs = await read();
       const r = compare(mine.text, theirs.text);
-      answer.replaceChildren(...(name ? [el("p", { class: "muted", text: `Compared: ${name}.` })] : []), ...difference(r, [...theirs.notes]));
-      window.COMPARED = { outcome: r.outcome, count: r.count, kinds: r.differences.map((d) => d.kind) };
+      answer.replaceChildren(...(name ? [el("p", { class: "muted", text: `Compared: ${name}.` })] : []), ...difference(r, [...theirs.notes], theirs.doubts, lead()));
+      window.COMPARED = { outcome: r.outcome, doubts: theirs.doubts, count: r.count, kinds: r.differences.map((d) => d.kind) };
     } catch (e) {
       const text = String(e && e.message || e);
       answer.replaceChildren(el("div", { class: "err" }, el("strong", { text: "Could not compare. " }), el("span", { text })));
@@ -606,7 +625,7 @@ function comparison(py, certified, first) {
   zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
   zone.addEventListener("dragleave", () => zone.classList.remove("over"));
   zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); whole(e.dataTransfer.files[0]); });
-  button.addEventListener("click", () => show("the text you pasted", async () => ({ text: pasted.value, notes: [] })));
+  button.addEventListener("click", () => show("the text you pasted", async () => ({ text: pasted.value, notes: [], doubts: [] })));
   if (first) show(first.name, () => wordsOf(py, first.name, first.bytes));
   return [el("h2", { id: "received-title", text: "Is the application you received this text?" }),
     el("p", { text: "The certificate covers one exact text. Give the application as it reached you, and this page shows every word that differs. It stays on this computer." }),
@@ -615,6 +634,7 @@ function comparison(py, certified, first) {
 
 async function render(verdict, x) {
   const out = $("result");
+  Object.assign(KEY, { good: null, told: () => {} });
   const { list, left } = chainOf(verdict, x.cert);
   const box = el("div", { class: `outcome ${verdict.outcome}` }, el("div", { class: "word", text: verdict.outcome.toUpperCase() }),
     el("p", { text: verdict.statement }));
@@ -626,7 +646,7 @@ async function render(verdict, x) {
   if (x.cert.scope) out.append(el("p", { text: `The certificate's own statement of its scope: "${x.cert.scope}"` }));
   if (x.apart) out.append(el("p", { class: "note", text: `${x.apart.name} is not, byte for byte, the file the certificate covers, so the verdict is invalid for it. This PDF also carries the certified text itself, and the comparison below shows how the two differ in words.` }));
   out.append(...marked(verdict, x.document, x.cert.issuer));
-  if (x.covered) out.append(...comparison(x.py, x.covered, x.apart));
+  if (x.covered) out.append(...comparison(x.py, x.covered, x.apart, verdict.outcome));
   else if (x.cert.covers && verdict.outcome !== "invalid") out.append(el("p", { class: "note", id: "no-text", text: "To compare an application you received with the certified text, also give the text file the certificate covers, as the document above. Some certificate PDFs carry it." }));
   out.append(el("h2", { text: "Link by link" }), list);
   if (left.length) out.append(el("h3", { text: "Other checks" }), checkList(left));

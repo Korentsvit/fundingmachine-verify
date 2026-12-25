@@ -9,7 +9,9 @@ const FOLDS = new Map(Object.entries({
   "\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2015": "-", "\u2212": "-", "\u2026": "...",
   "\ufb00": "ff", "\ufb01": "fi", "\ufb02": "fl", "\ufb03": "ffi", "\ufb04": "ffl", "\ufb05": "st", "\ufb06": "st",
 }));
-const INVISIBLE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu;
+const INVISIBLE = /[\u00ad\u200b-\u200e\u2060-\u2064\ufeff]/gu;
+// These change the order in which characters are shown, so "12" can be read as "21". They count as part of their word.
+const TURNS = /[\u061c\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const BULLET = /^[\u2022\u25e6\u25aa\u25ab\u2023\u25cf\u25cb\u25a0\u25a1\uf0b7]+$/u;
 // A word is a run without white space. Scripts written without spaces are taken character by character.
 const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]+/gu;
@@ -19,25 +21,27 @@ export const fold = (s) => [...s.normalize("NFC").replace(INVISIBLE, "")].map((c
 // The words of a text: what is shown, what is compared, and the line each stands on.
 export function words(text) {
   const out = [];
-  let invisible = 0;
+  let invisible = 0, turned = 0;
   text.split(/\r\n|[\n\r\u2028\u2029\v\f]/).forEach((line, at) => {
     for (const [raw] of line.matchAll(WORD)) {
       invisible += (raw.match(INVISIBLE) || []).length;
+      turned += (raw.match(TURNS) || []).length;
       const key = fold(raw);
-      if (key && !BULLET.test(key)) out.push({ raw: raw.replace(INVISIBLE, ""), key, line: at });
+      if (key && !BULLET.test(key)) out.push({ raw: raw.replace(INVISIBLE, "").replace(TURNS, "[turns the text round]"), key, line: at });
     }
   });
-  return { list: out, invisible };
+  return { list: out, invisible, turned };
 }
 
-// Text copied out of a PDF breaks words at the end of a line. A break is closed only into a word the other text has.
+// Text copied out of a PDF breaks words at the end of a line. A break is closed only into a word the other text has,
+// and a hyphen is dropped only between two letters: "10-" and "20" are not 1020.
 export function mendBreaks(list, known) {
   const out = [];
   let mended = 0;
   for (let i = 0; i < list.length; i++) {
     const a = list[i], b = list[i + 1];
     if (b && b.line === a.line + 1 && a.key.length > 1 && a.key.endsWith("-") && !known.has(a.key)) {
-      const whole = [a.key.slice(0, -1) + b.key, a.key + b.key].find((k) => known.has(k));
+      const whole = [/\p{L}-$/u.test(a.key) && /^\p{L}/u.test(b.key) ? a.key.slice(0, -1) + b.key : null, a.key + b.key].find((k) => known.has(k));
       if (whole) { out.push({ raw: whole, key: whole, line: b.line }); mended += 1; i += 1; continue; }
     }
     out.push(a);
@@ -233,7 +237,7 @@ export function compare(certified, received) {
   const held = count.same + count.moved;
   const outcome = !a.length || !b.length ? "empty" : held < a.length * 0.2 ? "another"
     : count.missing || count.changed || count.inside || count.moved ? "differs" : count.outside ? "contains" : "same";
-  return { outcome, count, differences, certified: aw, received: bw, invisible: R.invisible, mended: B.mended };
+  return { outcome, count, differences, certified: aw, received: bw, invisible: R.invisible, turned: R.turned, mended: B.mended };
 }
 
 // A table as a CSV file a spreadsheet opens as text: no cell can start a formula.
