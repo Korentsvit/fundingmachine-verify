@@ -2,18 +2,19 @@
 // It presses what a visitor presses. Fails on a verdict other than valid, a policy violation, or an anchor missing
 // from the timeline. With playwright-core installed:
 //
-//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR [chrome executable]
+//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR CHANGED_DIR [chrome executable]
 //
 // CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
 // document.txt, events.json), as a company would hand them over. AUTHORSHIP_PDF is a certificate PDF that carries the
 // full authorship map and the text it covers. HANDOVER_DIR holds a certificate the live Ledger issued after
-// it had replaced the key that signed the hour (certificate.json); the Ledger must know both keys.
+// it had replaced the key that signed the hour (certificate.json); the Ledger must know both keys. CHANGED_DIR
+// holds a test certificate and its events, changed after an earlier signature (tools/make_page_fixture.py).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { TWO_TEXTS, docx } from "./docx.mjs";
 
-const [address, out, given, authorship, handover, chrome] = process.argv.slice(2);
+const [address, out, given, authorship, handover, changed, chrome] = process.argv.slice(2);
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 let failed = 0;
 async function run(name, path, act) {
@@ -118,6 +119,16 @@ await run("a certificate whose issuer replaced its key since the hour was sealed
   want(/^Yes\./.test(key) && /earlier key/.test(key), `the Ledger's answer about both keys: ${key}`);
   await page.locator("#result").screenshot({ path: join(out, "handover.png") });
   return `${v.outcome}, ${passed ? passed.data.keys.length : 0} earlier key named; ${key}`;
+});
+await run("changed after an earlier signature: each change with its reason", "/#certificate", async (page, want) => {
+  await page.setInputFiles("#certificate", join(changed, "certificate.json"));
+  await page.setInputFiles("#events", join(changed, "events.json"));
+  const v = await verdict(page, 120000);
+  want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
+  const rows = await page.locator(".reasons tbody tr").allInnerTexts();
+  want(rows.length === 6 && /Asked, and none was given/.test(rows[3]) && /nobody was asked/.test(rows[2]) && /funder asked/.test(rows[5]), `the changes: ${rows.join(" | ")}`);
+  await page.locator("#result").screenshot({ path: join(out, "changed.png") });
+  return `${v.outcome}, ${rows.length} changes listed`;
 });
 if ((await fetch(`${address}/many.html`)).ok) await run("three certificates in one drop, one of them altered, and the keys asked about", "/many.html", async (page, want) => {
   const cert = readFileSync(join(given, "certificate.json"));
