@@ -301,7 +301,7 @@ $("form").addEventListener("submit", async (ev) => {
     }
   } catch (e) {
     const box = el("div", { class: "err" }, el("strong", { text: "Could not check" }), el("p", { text: String(e && e.message || e) }),
-      el("p", { text: "This is no verdict. Something the check needs could not be had, so nothing was found wrong and nothing was confirmed." }));
+      el("p", { text: e && e.source ? "This is no verdict. Something the check needs could not be had, so nothing was found wrong and nothing was confirmed." : "This is no verdict." }));
     $("result").replaceChildren(box);
     $("result").hidden = false;
     log(`Stopped: ${e && e.message || e}`);

@@ -40,7 +40,7 @@ export async function get(url, { allow404 = false, tries = 3 } = {}) {
       last = e;
     }
   }
-  throw last;
+  throw Object.assign(last, { source: new URL(url, location.href).host }); // who did not answer: no finding about a record
 }
 
 // The build: site.json, written by tools/build_page.py.

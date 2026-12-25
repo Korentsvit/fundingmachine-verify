@@ -148,7 +148,8 @@ made, which is never shown as a failed one:
 * The table for many certificates names Bitcoin as what fixed a time only
   where the block was found at its height.
 * The anchors page rests on the blocks as a whole, so it gives no verdict and
-  says that nothing was found wrong and nothing was confirmed.
+  says that nothing was found wrong and nothing was confirmed. It says that
+  only when a host did not answer, never when the record itself is at fault.
 
 Before fetching, the page says what the explorers learn:
 

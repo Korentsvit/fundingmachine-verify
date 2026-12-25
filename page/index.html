@@ -584,7 +584,7 @@ async function render(verdict, x) {
   // Only a signature that was checked ties the certificate to its key; a version this verifier does not read stops before it.
   const signed = verdict.checks.some((c) => /^(certificate\.proof|record_certificate\.signature)$/.test(c.id) && c.status === "pass");
   if (x.cert.issuer && verdict.outcome !== "invalid" && signed) box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n"))) : []));
-  if (x.missed) box.append(el("p", { id: "missed" }, el("strong", { text: "Bitcoin could not be asked. " }), el("span", { text: `${x.missed}. A check that could not be made is not a failed one: this says nothing against the certificate, unless it names a block that does not exist. Press Check to try again, choose the other explorer alone, or give a headers file.` })));
+  if (x.missed) box.append(el("p", { id: "missed" }, el("strong", { text: "Bitcoin could not be asked. " }), el("span", { text: `${x.missed}. ${verdict.outcome === "invalid" ? "The verdict above rests on another check, which failed." : "A check that could not be made is not a failed one: this says nothing against the certificate, unless it names a block that does not exist."} Press Check to try again, choose the other explorer alone, or give a headers file.` })));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);

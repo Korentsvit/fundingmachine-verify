@@ -36,6 +36,7 @@ async function run(name, { query = `?commit=${commit}`, alter = {}, expect, view
     const m = u.pathname.match(/^\/Korentsvit\/fundingmachine-anchors\/([0-9a-f]{40})\/anchors\/(.+)$/);
     const file = m && m[1] === commit ? join(anchorsDir, ...m[2].split("/")) : null;
     if (!file || m[2].includes("..") || !existsSync(file)) return route.fulfill({ status: 404, headers: cors, body: "404: Not Found" });
+    if (alter.index && m[2] === "index.jsonl") return route.fulfill({ status: 200, headers: cors, body: alter.index });
     if (m[2].endsWith("root.preimage") && busy && (asked.busy ??= m[2]) === m[2]) { busy -= 1; return route.fulfill({ status: 503, headers: cors, body: "" }); }
     return route.fulfill({ status: 200, headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" }, body: readFileSync(file) });
   });
@@ -106,6 +107,10 @@ failed += await run("a commit the mirror does not have: could not check, no verd
 failed += await run("an explorer out of reach: no verdict, and plain that nothing failed", {
   alter: { down: ["blockstream.info"] },
   expect: (v, s) => [...(v.error && s.text.includes("blockstream.info did not give the Bitcoin blocks asked for") && s.text.includes("nothing was found wrong and nothing was confirmed") ? [] : [`it says ${s.text.slice(0, 300)}`])],
+});
+failed += await run("the record names a path that is no anchor: found wrong, so the page does not say that nothing was", {
+  alter: { index: '{"path":"../elsewhere"}\n' },
+  expect: (v, s) => [...(v.error && s.text.includes("names paths that are not anchors") && s.text.includes("This is no verdict.") && !s.text.includes("nothing was found wrong") ? [] : [`it says ${s.text.slice(0, 300)}`])],
 });
 failed += await run("on a 390-pixel screen, no sideways scrolling", {
   viewport: { width: 390, height: 844 },

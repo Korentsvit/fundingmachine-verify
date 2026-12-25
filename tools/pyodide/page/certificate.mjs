@@ -347,6 +347,7 @@ for (const down of [["blockstream.info"], ["mempool.space", "blockstream.info"]]
   await page.setInputFiles("#certificate", file("certificate.json", Buffer.from(real_json.toString("utf8").replace('"events":26', '"events":27'))));
   await page.setInputFiles("#signature", real_sig);
   r = await check(page);
+  want(r.text.includes("The verdict above rests on another check, which failed.") && !r.text.includes("says nothing against the certificate"), "beside a failed check, the page speaks for the certificate");
   want(r.v.outcome === "invalid" && r.steps[1] === "fails", `altered, and an explorer down: ${r.v.outcome || r.v.error}`);
   await page.goto(`${origin}/many.html`);
   await readyMany(page);
