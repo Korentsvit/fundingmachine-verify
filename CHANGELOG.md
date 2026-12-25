@@ -4,7 +4,7 @@
 
 Proof of authorship: which parts of a document were typed, brought in,
 written by a tool or changed by one, checked against what the issuer signed.
-Every case of 0.4.1 keeps its expected verdict; five are added, 282 in all.
+Every case of 0.4.1 keeps its expected verdict; eight are added, 285 in all.
 
 * **The full authorship map** (`authorship-map/v0`) beside a certificate:
   `fm-verify certificate --authorship FILE`, or `authorship_file` in the entry
@@ -17,8 +17,16 @@ Every case of 0.4.1 keeps its expected verdict; five are added, 282 in all.
 * **One PDF is enough:** a certificate PDF's attachments `authorship.json` and
   `application.txt` are read, the text only when it is the certified document.
   The verdict says that the printed pages were not compared.
+* **Documents signed again.** Given events that go past the ones a
+  certificate covers, the verdict says which signature it is
+  (`certificate.versions`: "this is signature 1 of 3 in the events given")
+  and that the later ones are not covered. A record certificate given the
+  whole record is checked on the events to its head, where it was wrongly
+  called invalid before, and `record_certificate.versions` says that the
+  record has gone on.
 * **The certificate page** shows the text with every part marked, once it
-  pins this release.
+  pins this release. Beside every outcome that is not invalid, and above the
+  marks, it now says that anyone can make a key, and shows the key to compare.
 
 ## 0.4.1
 

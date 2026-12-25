@@ -570,6 +570,8 @@ def verify(
     if events is not None:
         from . import ledger_events
 
+        # The record goes on after its certificate: a document can be signed again. The certificate covers the events to its head.
+        given, events = events, events[:r["events"]]
         res = ledger_events.validate_chain(events)
         rs = []
         if not res.ok:
@@ -594,6 +596,12 @@ def verify(
                             "the chain does not match what the certificate states" if rs else
                             f"the chain given verifies and is the record: {_events(len(events))}, record id {r['record_id']}, head "
                             f"{r['head']['event_hash']}", reasons=rs))
+        if len(given) > len(events) and not rs:
+            after, broken = ledger_events.beyond(given, len(events))
+            checks.append(Check("record_certificate.versions", Status.INFO,
+                                f"the record has gone on: not covered by this certificate, after its head: {_events(len(given) - len(events))}",
+                                reasons=[broken] if broken else
+                                [f"signed again at event {', '.join(map(str, after))}: a later version of the document, with its own certificate"] if after else []))
     else:
         checks.append(Check("record_certificate.chain", Status.NOT_CHECKED,
                             "the document's events were not given, so the record's own statements (record id, events, sessions, "

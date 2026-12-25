@@ -685,6 +685,17 @@ def validate_chain(events: list) -> ChainResult:
     return ChainResult(True, len(events), st)
 
 
+def beyond(events: list, count: int) -> tuple[list[int], str | None]:
+    """The sign events after the first ``count`` events of the list, by seq,
+    and why the later events cannot be read as one chain with them, if they
+    cannot. A document may be signed again: what a certificate covers ends at
+    its own event, and what follows never counts against it."""
+    result = validate_chain(events)
+    if not result.ok:
+        return [], f"the events after seq {count} do not follow the event contract: {result.code} at seq {result.seq}"
+    return [e["seq"] for e in events[count:] if e["type"] == "sign"], None
+
+
 def _percent(counts: dict, keys: list[str], total: int) -> dict:
     if total == 0:
         return {k: "0.0" for k in keys}

@@ -916,6 +916,14 @@ def build_certificates(writer, prefix: str = "", headers_name: str = "certificat
                                                                                 "signer_name_hash": None}}),
              {"description": "A v0.2 certificate stating a meaning the sign event does not record; only the chain shows it",
               "outcome": "invalid", "failing": ["certificate.chain_statements"]}, events_doc=chain_events)
+    if "meaning" in sign_ev["payload"]:
+        grown = copy.deepcopy(writer)
+        grown.open("later")
+        grown.resync("later", changed=((grown.statements[0]["statement_id"], 0, 0, "Revised. "),))
+        grown.sign("later", b"The next version of the document.\n", meaning="review")
+        case("signed-again-later", issue(variant(ledger_root=None)), {"description": "The document was signed again in a later session: the certificate is still "
+                                                    "about its own sign event, and says which signature that is", "outcome": "valid"},
+             events_doc=grown.events)
     if core_only:
         return
     case("tools-omitted", issue(variant(tools=[])),
@@ -1180,6 +1188,15 @@ def build_record_certificates(writer) -> None:
                              "outcome": "valid"}, pdf=True)
     case("valid-with-chain", cert, {"description": "With the document's events: the record id, counts and head match the chain",
                                     "outcome": "valid"}, events_doc=chain_events)
+    grown = copy.deepcopy(writer)
+    grown.contract = "ledger-event/v0.1"
+    grown.open("later")
+    grown.resync("later", changed=((grown.statements[0]["statement_id"], 0, 0, "Revised. "),))
+    grown.sign("later", b"The next version of the document.\n", meaning="review")
+    case("signed-again-later", cert, {"description": "The record went on after this certificate, with a later version signed: the events "
+                                      "to its head still match it", "outcome": "valid"}, events_doc=grown.events)
+    case("events-cut-short", cert, {"description": "The events given stop before the certificate's head", "outcome": "invalid",
+                                    "failing": ["record_certificate.chain"]}, events_doc=chain_events[:-1])
     case("no-bitcoin-source", cert, {"description": "No source of the reader's own for the block at height 3: indeterminate",
                                      "outcome": "indeterminate", "network": "regtest", "roots": common["roots"]},
          common_inputs={})

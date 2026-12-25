@@ -471,7 +471,8 @@ def verify(
                         f"(exported SHA-256 {doc.get('exported_sha256')}) was written in this environment, signed at event "
                         f"{signed.get('seq')} ({signed.get('event_hash')}) on {signed.get('ts')}.{root_part}{file_part} "
                         + ("The event chain itself was not checked." if events is None else
-                           "The event chain up to the sign event follows the event contract and gives the certificate's authorship map.")),
+                           "The event chain up to the sign event follows the event contract and gives the certificate's authorship map.")
+                        + "".join(f" T{c.summary[1:]}: {c.reasons[0]}." for c in checks if c.id == "certificate.versions" and c.data["signatures"])),
         Outcome.INVALID: "The certificate does not hold: see the failing checks.",
         Outcome.INDETERMINATE: "The certificate could not be fully checked: see the checks not run.",
     }
@@ -489,7 +490,7 @@ def _check_map(subj: dict, authorship_file: bytes | None, events: list | None, e
         out.append(check)
     elif events is not None and "certificate.authorship_map" in held:
         seq = subj["signed"]["seq"]
-        result = ledger_events.validate_chain([e for e in events if e["seq"] <= seq])
+        result = ledger_events.validate_chain([e for e in events if isinstance(e, dict) and isinstance(e.get("seq"), int) and e["seq"] <= seq])
         amap = ledger_events.authorship_map(result.state, seq, result.head)
     # The issuer's word for the map is its signature, and the text is the certified one only when its hash is.
     if amap is not None and "certificate.proof" in held and (authorship_file is not None or exported_file is not None) and (exported_file is None or "certificate.file" in held):
@@ -602,6 +603,20 @@ def _check_chain(subj: dict, events: list) -> list[Check]:
     else:
         checks.append(Check("certificate.chain_statements", Status.PASS,
                             "the certificate's document, sign event, sessions, tools and evidence are what the chain records"))
+    earlier = [e["seq"] for e in upto[:-1] if e["type"] == "sign"]
+    after, broken = ledger_events.beyond(events, len(upto)) if len(events) > len(upto) else ([], None)
+    if sign["type"] == "sign" and (earlier or after or broken):
+        reasons = [f"the document was signed at events {', '.join(map(str, [*earlier, seq, *after]))}; this certificate is about event {seq}"]
+        if after:
+            reasons.append("a later signature is on a later version of the document, and has its own certificate")
+        if broken:
+            reasons = [broken, "this certificate does not cover them"]
+        elif len(events) > len(upto):
+            reasons.append(f"not covered by this certificate, after event {seq}: {len(events) - len(upto)}")
+        checks.append(Check("certificate.versions", Status.INFO,
+                            "events follow the ones this certificate covers" if broken else
+                            f"this is signature {len(earlier) + 1} of {len(earlier) + 1 + len(after)} in the events given", reasons=reasons,
+                            data={"signature": len(earlier) + 1, "signatures": None if broken else len(earlier) + 1 + len(after)}))
     if subj.get("contract") == CONTRACT and "meaning" in sign["payload"]:
         checks.append(Check("certificate.meaning", Status.INFO,
                             f"the sign event records the meaning {sign['payload']['meaning']}, which this v0 certificate does not state",

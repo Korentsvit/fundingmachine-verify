@@ -36,7 +36,7 @@ directly.
 `fm-verify conformance-case KIND CASE_DIR` is the reference for this
 contract: this verifier, one case at a time, printing its verdict as JSON.
 Run as an outside program, it conforms on every case with `--check-ids`; a
-command answering `valid` to everything conforms on 62 of the 282 cases.
+command answering `valid` to everything conforms on 64 of the 285 cases.
 
 ## Layout
 
@@ -89,7 +89,7 @@ Check ids are this verifier's; another implementation is asked to match
 
 ## What the cases cover
 
-282 cases, on 25 December 2026:
+285 cases, on 25 December 2026:
 
 * OpenTimestamps (12): a real mainnet proof (sparse headers, a header chain,
   no headers, the wrong file, a forged header) and regtest proofs (valid,
@@ -114,7 +114,7 @@ Check ids are this verifier's; another implementation is asked to match
   contract; proofs over another root; sets with `index.jsonl` (valid, a
   broken link, an anchor not listed); and the anchors naming one content
   hash (`prove_sha256`: the earliest that holds, a later one only, none).
-* Certificates (46, `ledger-certificate/v0`, v0.1 and v0.2), over `ledger-event/v0`
+* Certificates (47, `ledger-certificate/v0`, v0.1 and v0.2), over `ledger-event/v0`
   and v0.1 chains: valid, anchored or not (and issued before its hour has a
   root), with and without the chain; in PDF form (classic, compressed,
   updated, no attachment, two attachments); changed after signing; another
@@ -131,7 +131,9 @@ Check ids are this verifier's; another implementation is asked to match
   certificate: the certified one, laid over the text; a text its parts do not
   fit (valid, and no origin given); one origin altered; a map the issuer
   signed that contradicts itself; and the map and the text carried in the PDF.
-* Record certificates (25, `record-certificate/v0` and v0.1): valid, in JSON with its
+  And a document signed again later: the certificate is still about its own
+  sign event.
+* Record certificates (27, `record-certificate/v0` and v0.1): valid, in JSON with its
   signature and in PDF form, with and without the events; no Bitcoin source
   of the reader's own (indeterminate); changed after signing; not in RFC 8785
   form; signed by another key; the scope statement altered; the head's steps

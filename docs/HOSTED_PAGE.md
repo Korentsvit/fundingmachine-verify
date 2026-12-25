@@ -507,6 +507,13 @@ Bitcoin block and the writing history.
   grouping changes no status and adds none. A check the grouping does not
   know is listed under "Other checks".
 * A link nobody checked says why in one sentence.
+* Beside every outcome that is not invalid, and again directly above a marked
+  text, the page shows the issuer's key and says that anyone can make one and
+  sign under any name, so the reader must compare it with the key the company
+  or the Ledger gives them. The page keeps no list of keys.
+* A document can be signed again. Given the later events too, the statement
+  says which of the signatures the certificate belongs to; later events are
+  never held against it.
 * A certificate can be valid before its hour is anchored. The page then says
   beside the outcome that nothing outside the issuer fixes its time yet, and
   to ask for it again later.
@@ -514,7 +521,7 @@ Bitcoin block and the writing history.
 * **Who wrote which part.** Given the full authorship map, with a wheel that
   reads it (v0.5.0 or later; an older pin hides the box and says a map handed
   over was not checked), the page shows the document's text with each part
-  marked: typed, brought in, written by a tool, changed by a tool. The marks
+  marked: recorded as typed, brought in, written by a tool, changed by a tool. The marks
   come only from `certificate.authorship_text`, so only over the certified
   bytes and only where the map's parts fit them. The marks are lines and
   labels as well as colour, the same is given as a table, and a note says what
