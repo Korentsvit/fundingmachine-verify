@@ -2,15 +2,16 @@
 // It presses what a visitor presses. Fails on a verdict other than valid, a policy violation, or an anchor missing
 // from the timeline. With playwright-core installed:
 //
-//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR [chrome executable]
+//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF [chrome executable]
 //
 // CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
-// document.txt, events.json), as a company would hand them over.
+// document.txt, events.json), as a company would hand them over. AUTHORSHIP_PDF is a certificate PDF that carries the
+// full authorship map and the text it covers.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
-const [address, out, given, chrome] = process.argv.slice(2);
+const [address, out, given, authorship, chrome] = process.argv.slice(2);
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 let failed = 0;
 async function run(name, path, act) {
@@ -56,10 +57,29 @@ await run("a certificate with its document and events, dropped in as a company w
   want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
   const short = (v.checks || []).filter((c) => c.status !== "pass").map((c) => `${c.id}: ${c.status}`);
   want(!short.length, `not every check passed: ${short.join(", ")}`);
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /^(Yes|No|Take care|Not checked)\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
+  const key = await page.textContent("#key-answer");
+  want(/^Yes\. The Ledger made this key/.test(key), `the Ledger's own certificate's key: ${key}`);
   await page.locator("#result").screenshot({ path: join(out, "handed-over.png") });
   const bitcoin = (v.checks || []).find((c) => c.id === "certificate.opentimestamps");
   want(bitcoin, "no Bitcoin check in the verdict");
   return `${v.outcome}, ${(v.checks || []).length} checks passed; ${bitcoin ? bitcoin.detail || bitcoin.summary || "" : ""}`;
+});
+await run("one PDF that carries its text and its authorship map: every part marked by origin", "/#certificate", async (page, want) => {
+  await page.setInputFiles("#certificate", authorship);
+  const v = await verdict(page, 120000);
+  want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
+  const laid = (v.checks || []).find((c) => c.id === "certificate.authorship_text");
+  want(laid && laid.status === "pass", "the parts were not laid over the text");
+  const marks = await page.locator("#result .words mark").count();
+  want(laid && laid.data && marks === laid.data.parts.length && marks > 1, `${marks} parts marked`);
+  await page.locator("#result").screenshot({ path: join(out, "authorship.png") });
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /^(Yes|No|Take care|Not checked)\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
+  const key = await page.textContent("#key-answer");
+  want(/^No\. The Ledger did not make this key/.test(key), `a test key: ${key}`);
+  return `${v.outcome}, ${marks} parts marked`;
 });
 await run("every anchor of the public mirror at the page's own commit, with the Ledger's record", "/anchors.html", async (page, want) => {
   const v = await verdict(page, 600000);
