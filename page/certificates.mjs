@@ -35,12 +35,12 @@ def page_read(b64):
         a = at(s, "ledger_root", "anchor")
         out.update(has_root=isinstance(at(s, "ledger_root"), dict), has_anchor=isinstance(a, dict), anchor_root=text(at(a, "root")),
                    issuer=text(at(c, "issuer", "id")), issued=text(at(c, "validFrom")), covers=text(at(s, "document", "exported_sha256")), scope=text(s.get("scope_statement")),
-                   about=text(s.get("doc_id")), shares={k: text(at(s, "authorship", "document", "percent", k)) for k in ("human_typed", "imported", "tool_generated", "tool_edited")})
+                   about=text(s.get("doc_id")), events=at(s, "chain", "events"), shares={k: text(at(s, "authorship", "document", "percent", k)) for k in ("human_typed", "imported", "tool_generated", "tool_edited")})
         proof = at(a, "opentimestamps", "proof_b64")
     else:
         a = at(c, "anchor")
         out.update(contract=text(at(c, "contract")), has_root=True, has_anchor=True, anchor_root=text(at(a, "root")),
-                   issuer=text(at(c, "issuer", "public_key")), issued=text(at(c, "issued_at")), covers=None, scope=text(at(c, "scope_statement")), about=text(at(c, "record", "record_id")))
+                   issuer=text(at(c, "issuer", "public_key")), issued=text(at(c, "issued_at")), covers=None, scope=text(at(c, "scope_statement")), about=text(at(c, "record", "record_id")), events=at(c, "record", "events"))
         proof = at(a, "opentimestamps_b64")
     if isinstance(proof, str):
         out["proofs"] = [proof]
@@ -145,3 +145,33 @@ function outsideTime(k, fixed, issuers) {
   return [[false, "Take care.", `The Ledger stopped using the key that signed this hour's root on ${day(end)}, and the first proof from outside is later, from ${day(fixed)}. So nothing outside shows that this record existed while the key was in use. Ask the Ledger about it before you rely on it.`]];
 }
 export const KEYS_NOTE = "fundingmachine-ledger.vercel.app, FundingMachine's own server, which also sees your IP address. Nothing else is sent.";
+
+// The changes made after a signature and before the certificate's own, each with the reason its event carries (contract
+// ledger-event/v0.2). `events` is the list the verifier checked up to event `n`, the certificate's sign event: what comes
+// after it was not checked, so it is only counted. An event holds hashes and codes, never the words.
+const CHANGES = {
+  "edit.insert": "Text was added", "edit.delete": "Text was deleted", "edit.replace": "Text was replaced", "edit.move": "Text was moved",
+  "import.paste": "Text was pasted in", "tool.generate": "A tool wrote text", "tool.edit": "A tool changed text",
+  "evidence.bind": "A source was attached", "evidence.unbind": "A source was detached",
+  "capture.resync": "The record was brought up to date with a text changed outside it",
+};
+const REASONS = {
+  correction: "A correction", clarification: "A clarification", reviewer_request: "A reviewer asked for it", funder_request: "The funder asked for it",
+  new_evidence: "New evidence", formatting: "Formatting only", other: "Another reason",
+  not_stated: "Asked, and none was given", not_known: "Not known: changed outside the record, so nobody was asked",
+};
+const UNRECORDED = "Not recorded: this version of the record has no place for a reason";
+export function changesAfterSigning(events, n) {
+  const signed = [], changes = [];
+  for (const e of events.slice(0, n)) {
+    if (e.type === "sign") signed.push(e.seq);
+    else if (signed.length && Object.hasOwn(CHANGES, e.type)) {
+      const why = e.payload.change_reason;
+      changes.push({ seq: e.seq, ts: e.ts, after: signed[signed.length - 1], what: CHANGES[e.type],
+        reason: why ? REASONS[why.code] || `The code "${why.code}"` : UNRECORDED, note: Boolean(why && why.note_hash) });
+    }
+  }
+  const reasons = new Map();
+  for (const c of changes) reasons.set(c.reason, (reasons.get(c.reason) || 0) + 1);
+  return { signed, changes, reasons: [...reasons].sort((a, b) => b[1] - a[1]), later: Math.max(0, events.length - n) };
+}

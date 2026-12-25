@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 const repo = resolve(process.argv[2]);
 globalThis.fetch = async () => new Response("{}"); // common.mjs reads its site.json as it loads; nothing here asks for more
-const { askAbout, fixedAt } = await import(pathToFileURL(join(repo, "page", "certificates.mjs")).href);
+const { askAbout, changesAfterSigning, fixedAt } = await import(pathToFileURL(join(repo, "page", "certificates.mjs")).href);
 let failed = 0;
 const want = (ok, text) => { if (!ok) { failed += 1; console.log(`FAIL ${text}`); } };
 
@@ -51,5 +51,15 @@ want(fixedAt(verdict("rfc3161.0", "rfc3161.1"), cert, "") === T(9, 5), "the earl
 want(fixedAt(verdict("rfc3161.0"), cert, "") === T(9, 10), "a token that was not checked is taken");
 want(fixedAt(verdict(), cert, real) === null, "a time with no proof that held");
 want(fixedAt(verdict("opentimestamps"), cert, "# note\n" + real.split("\n").filter((l) => l.startsWith("971901 ")).join("\n")) === "2026-10-17T19:55:21.000Z", "the block's own time is not read");
-console.log(failed ? `${failed} failed` : "ok   the Ledger's answers about keys, rule by rule");
+
+// The changes made after a signature: one of each kind of answer, and the older contract, which has no place for one.
+const { events } = JSON.parse(readFileSync(join(repo, "tools", "pyodide", "page", "changed", "events.json"), "utf8"));
+const after = changesAfterSigning(events, 13);
+want(JSON.stringify(after.signed) === "[3,13]" && after.later === 0, `signatures ${JSON.stringify(after.signed)}`);
+want(JSON.stringify(after.changes.map((c) => [c.seq, c.reason.split(":")[0], c.note])) === JSON.stringify([[6, "Not recorded", false], [9, "Not known", false],
+  [10, "Asked, and none was given", false], [11, "Another reason", true], [12, "The funder asked for it", false]]), JSON.stringify(after.changes));
+want(after.reasons.reduce((n, r) => n + r[1], 0) === 5, "the counts do not add up");
+const first = changesAfterSigning(events, 3); // a certificate about the first signature
+want(first.signed.length === 1 && !first.changes.length && first.later === 10, `later events are read as part of an earlier certificate: ${JSON.stringify(first)}`);
+console.log(failed ? `${failed} failed` : "ok   the Ledger's answers about keys, and the reasons for later changes, rule by rule");
 process.exit(failed ? 1 : 0);

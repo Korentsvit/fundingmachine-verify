@@ -65,6 +65,8 @@ button:disabled{opacity:.55;cursor:default}
 .table th,.table td{border-bottom:1px solid var(--line);padding:.35rem .4rem;text-align:left;vertical-align:top}
 .table td{white-space:nowrap;font-variant-numeric:tabular-nums}
 .table td.said{white-space:pre-wrap;min-width:16rem}
+.table.reasons th{white-space:nowrap}
+.table.reasons td.said{min-width:8rem}
 .scroll{overflow:auto;max-height:28rem}
 details{border-top:1px solid var(--line);padding:.35rem 0}
 summary{cursor:pointer}
@@ -201,7 +203,7 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
 // Pyodide, from this page's own origin. Fetched from elsewhere: the block headers, once the reader presses Check.
 import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable, inBitcoin, installLine, timeUnmade, unmade,
   listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
-import { KEYS_NOTE, askAbout, askKey, enclosed, fixedAt, plural, readCertificate, prepare } from "./certificates.mjs";
+import { KEYS_NOTE, askAbout, askKey, changesAfterSigning, enclosed, fixedAt, plural, readCertificate, prepare } from "./certificates.mjs";
 import { compare, csv } from "./compare.mjs";
 
 // A link to the anchors page from before this page took its address.
@@ -406,6 +408,30 @@ function marked(verdict, bytes, issuer) {
       + "its parts fit this document exactly, and only the holder of the document's key can prove that these are the very characters recorded. "
       + "Every character is counted, spaces included, and deleted text is not. It is not a test for AI: text written elsewhere, by a person or a tool, and pasted in is marked as brought in." }))];
 }
+// What was changed between an earlier signature and the certificate's own, and why, as the events the verifier checked
+// record it. Only where the chain held: otherwise nothing ties the events to the certificate.
+const MOST_CHANGES = 500;
+function changed(verdict, x) {
+  if (verdict.outcome === "invalid" || !x.events || !Number.isInteger(x.cert.events)
+    || !verdict.checks.some((c) => /^(record_)?certificate\.chain$/.test(c.id) && c.status === "pass")) return [];
+  const { signed, changes, reasons, later } = changesAfterSigning(x.events, x.cert.events);
+  const before = signed.filter((s) => s !== x.events[x.cert.events - 1].seq); // the certificate's own signature is its last event
+  if (!before.length) return [];
+  const out = [el("h2", { id: "changed", text: "What changed after it was first signed" }),
+    el("p", { text: `The document had been signed before, at ${before.length === 1 ? "event" : "events"} ${before.join(", ")}. This certificate covers the record up to event ${x.cert.events}. `
+      + `${changes.length ? `The record holds ${plural(changes.length, "change")} after the first signature, up to there` : "The record holds no change after the first signature, up to there"}.` })];
+  if (changes.length) {
+    out.push(el("ul", {}, ...reasons.map(([why, n]) => el("li", { text: `${plural(n, "change")}. ${why}.` }))),
+      el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Each change and its reason" }, el("table", { class: "table reasons" },
+        el("thead", {}, el("tr", {}, ...["Event", "Change", "Reason recorded", "Time recorded"].map((h) => el("th", { scope: "col", text: h })))),
+        el("tbody", {}, ...changes.slice(0, MOST_CHANGES).map((c) => el("tr", {}, el("td", { text: String(c.seq) }),
+          el("td", { class: "said", text: c.what }), el("td", { class: "said", text: `${c.reason}.${c.note ? " A written explanation exists: ask whoever sent you the certificate for it." : ""}` }), el("td", { text: `${c.ts.slice(0, 16).replace("T", " ")} UTC` })))))));
+    if (changes.length > MOST_CHANGES) out.push(el("p", { text: `The table shows the first ${MOST_CHANGES}. The counts above are of all ${changes.length.toLocaleString("en-GB")}.` }));
+  }
+  if (later) out.push(el("p", { text: `${plural(later, "event")} you gave ${later === 1 ? "comes" : "come"} after this certificate's signature. ${later === 1 ? "It is" : "They are"} not part of what it covers and ${later === 1 ? "is" : "are"} not listed here.` }));
+  out.push(el("p", { class: "note", text: "The record keeps the reason that was given and does not judge whether it is true or sufficient. It holds no words, so it cannot show what a change said. The times are those of the writing environment." }));
+  return out;
+}
 // Anyone can make a key, and the issuer's name in a certificate is only what its signer wrote there.
 function whoseKey(first, issuer) {
   return el("p", { class: "whose" }, el("strong", { text: "Whose key is it? " }), el("span", { text: `${first} Anyone can make a key and sign a certificate `
@@ -591,6 +617,7 @@ async function render(verdict, x) {
   if (x.cert.scope) out.append(el("p", { text: `The certificate's own statement of its scope: "${x.cert.scope}"` }));
   if (x.apart) out.append(el("p", { class: "note", text: `${x.apart.name} is not, byte for byte, the file the certificate covers, so the verdict is invalid for it. This PDF also carries the certified text itself, and the comparison below shows how the two differ in words.` }));
   out.append(...marked(verdict, x.document, x.cert.issuer));
+  out.append(...changed(verdict, x));
   if (x.covered) out.append(...comparison(x.py, x.covered, x.apart, verdict.outcome));
   else if (x.cert.covers && verdict.outcome !== "invalid") out.append(el("p", { class: "note", id: "no-text", text: "To compare an application you received with the certified text, also give the text file the certificate covers, as the document above. Some certificate PDFs carry it." }));
   out.append(el("h2", { text: "Link by link" }), list);
@@ -678,7 +705,7 @@ $("check").addEventListener("submit", async (ev) => {
         const own = (() => { try { return enclosed(py, given.certificate.bytes, "application.txt"); } catch { return null; } })();
         if (own && await sha256(own) === cert.covers) { covered = { name: "application.txt", bytes: own }; apart = given.document; }
       }
-      await render(answer, { ...got, cert, py, covered, apart, document: text, html, roots: req.roots, command: words.join(" ") });
+      await render(answer, { ...got, cert, py, covered, apart, document: text, events: req.events, html, roots: req.roots, command: words.join(" ") });
       light(answer.outcome === "valid" ? cert.anchor_root : null);
       log("Done.");
     }
