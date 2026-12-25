@@ -1194,7 +1194,7 @@ def build_record_certificates(writer) -> None:
     grown.resync("later", changed=((grown.statements[0]["statement_id"], 0, 0, "Revised. "),))
     grown.sign("later", b"The next version of the document.\n", meaning="review")
     case("signed-again-later", cert, {"description": "The record went on after this certificate, with a later version signed: the events "
-                                      "to its head still match it", "outcome": "valid"}, events_doc=grown.events)
+                                      "to its head still match it", "outcome": "valid", "since": "0.5.0"}, events_doc=grown.events)
     case("events-cut-short", cert, {"description": "The events given stop before the certificate's head", "outcome": "invalid",
                                     "failing": ["record_certificate.chain"]}, events_doc=chain_events[:-1])
     case("no-bitcoin-source", cert, {"description": "No source of the reader's own for the block at height 3: indeterminate",

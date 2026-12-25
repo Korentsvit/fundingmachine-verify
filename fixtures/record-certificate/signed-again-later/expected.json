@@ -12,5 +12,6 @@
  ],
  "description": "The record went on after this certificate, with a later version signed: the events to its head still match it",
  "outcome": "valid",
+ "since": "0.5.0",
  "events": "events.json"
 }

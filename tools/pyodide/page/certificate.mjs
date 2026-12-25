@@ -269,20 +269,24 @@ function request(kind, dir, exp) {
   await page.goto(`${origin}/`);
   await ready(page);
   const reads = await page.locator("#drop-authorship").isVisible(); // a pinned release from before v0.5.0 reads no map
+  // The suite is today's and the page's verifier may be an earlier release: a case it is known to get wrong says since when it is right.
+  const older = (have, since) => { const [a, b] = [have, since].map((x) => x.split(".").map(Number)); const i = [0, 1, 2].find((k) => a[k] !== b[k]); return i !== undefined && a[i] < b[i]; };
   let n = 0;
+  const known = [];
   for (const kind of ["certificate", "record-certificate", "ots", "rfc3161", "chain"]) for (const c of readdirSync(fixture(kind)).sort()) {
     const dir = fixture(kind, c);
     if (!existsSync(join(dir, "expected.json"))) continue;
     const exp = JSON.parse(readFileSync(join(dir, "expected.json"), "utf8"));
     if (exp.authorship && !reads) continue;
     const v = await page.evaluate((r) => window.verifyJson(r), request(kind, dir, exp));
+    if (exp.since && v.tool && older(v.tool.version, exp.since)) { known.push(`${kind}/${c}, right since ${exp.since}`); continue; }
     const failing = (v.checks || []).filter((x) => x.status === "fail").map((x) => x.id);
     if (v.outcome !== exp.outcome) problems.push(`${kind}/${c}: ${v.outcome || v.error}, expected ${exp.outcome}`);
     else if (failing.join() !== (exp.failing || []).join()) problems.push(`${kind}/${c}: failing ${failing}, expected ${exp.failing || "none"}`);
     n += 1;
   }
   failed += problems.length;
-  console.log(problems.length ? `FAIL the conformance cases\n  ${problems.join("\n  ")}` : `ok   ${n} conformance cases, through the page`);
+  console.log(problems.length ? `FAIL the conformance cases\n  ${problems.join("\n  ")}` : `ok   ${n} conformance cases, through the page${known.length ? `; not held against this older release: ${known.join("; ")}` : ""}`);
 }
 await browser.close();
 server.close();
