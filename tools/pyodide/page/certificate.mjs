@@ -120,6 +120,7 @@ await run("the authorship map: every part of the text marked, on a build that re
     want(await page.locator("#result .words").count() === 0, "an older verifier, and the text is marked");
     return;
   }
+  want(await page.locator("#result .whose").count() === 2, "the page does not say twice that anyone can make a key: beside the outcome and above the marks");
   want(r.v.outcome === "valid" && r.steps[7] === "holds", `outcome ${r.v.outcome || r.v.error}, steps ${r.steps.join(" ")}`);
   const amap = JSON.parse(readFileSync(map_case("authorship.json"), "utf8"));
   const shown = await page.evaluate(() => ({ lines: [...document.querySelectorAll("#result .words p")].map((p) => p.textContent),

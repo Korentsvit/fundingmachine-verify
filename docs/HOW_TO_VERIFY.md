@@ -119,6 +119,10 @@ and `application.txt`; then the PDF alone is enough. The PDF's printed pages
 are never compared with them. The page at verify.fundingmachine.ai shows the
 text with its parts marked, once it runs v0.5.0 or later.
 
+The marks are worth as much as the key that signed them: anyone can make a
+key and sign a certificate under any name. Compare the issuer's key with the
+one the company or the Ledger gives you.
+
 What this shows is where each part entered the writing environment: typed,
 brought in, written by a tool or changed by a tool. Text pasted from anywhere
 is "brought in", whoever or whatever wrote it. The map holds lengths, not

@@ -84,6 +84,7 @@ figure .sum{font-size:1.05rem;margin:0 0 .5rem;max-width:none}
 .legend svg{display:inline-block;width:1.6rem;height:.9rem;vertical-align:middle;margin-right:.3rem}
 .words{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.25rem;margin:1rem 0;max-height:36rem;overflow:auto;white-space:pre-wrap}
 .words p{margin:0 0 .6rem;max-width:44rem;min-height:1em}
+mark,.said{unicode-bidi:isolate}
 mark{color:inherit;background:none;text-decoration-line:underline;text-decoration-thickness:2px;text-underline-offset:.22em}
 mark.human_typed{text-decoration:none}
 mark.imported{text-decoration-style:dotted;text-decoration-color:var(--warn)}
@@ -366,7 +367,7 @@ const STEPS = [
   { title: "The Bitcoin block", ids: /\.(opentimestamps|opentimestamps\.status|block_header|bitcoin_block)$|^bitcoin\./,
     holds: "The anchor is committed to by a Bitcoin block, so it existed by the time that block was made.",
     none: () => "The certificate names no Bitcoin block yet." },
-  { title: "The writing history", ids: /\.(chain|authorship_map|chain_statements|index)$/,
+  { title: "The writing history", ids: /\.(chain|authorship_map|chain_statements|index|versions)$/,
     holds: "The events you gave follow one another unbroken and say what the certificate says.",
     none: () => "You gave no events, so what the certificate says of the writing itself rests on the issuer's signature." },
   { title: "Who wrote which part", ids: /\.(authorship_file|authorship_text)$/, only: true,
@@ -402,12 +403,12 @@ function chainOf(verdict, cert) {
 // The certified text with each part's origin, as the verifier placed it: positions are code points. Nothing here decides
 // an origin, and the text is the reader's own file.
 const ORIGINS = {
-  human_typed: ["Typed", "typed by a person in the writing environment"],
+  human_typed: ["Recorded as typed", "entered through the keyboard in the writing environment. The record does not say who thought of them"],
   imported: ["Brought in", "pasted, or already there when the record began. The record does not say who wrote it"],
   tool_generated: ["Written by a tool", "supplied by a tool in the writing environment"],
   tool_edited: ["Changed by a tool", "existing text a tool rewrote"],
 };
-function marked(verdict, bytes) {
+function marked(verdict, bytes, issuer) {
   const c = verdict.checks.find((x) => x.id === "certificate.authorship_text" && x.status === "pass");
   if (!c || !bytes || verdict.outcome === "invalid") return [];
   const text = [...new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)];
@@ -433,12 +434,17 @@ function marked(verdict, bytes) {
       el("td", { text: (p.end - p.start).toLocaleString("en-GB") }), el("td", { class: "said", text: said })));
   }
   const head = el("tr", {}, ...["Statement", "Origin", "Characters", "Text"].map((h) => el("th", { scope: "col", text: h })));
-  return [el("h2", { text: "Who wrote which part" }), key, words,
+  return [el("h2", { text: "Who wrote which part" }), ...(issuer ? [whoseKey("These marks are worth as much as the key that signed them.", issuer)] : []), key, words,
     el("details", {}, el("summary", { text: `The same as a table: ${parts.length} ${parts.length === 1 ? "part" : "parts"} in ${statements} ${statements === 1 ? "statement" : "statements"}` }),
       el("div", { class: "scroll" }, el("table", { class: "table" }, el("thead", {}, head), body))),
     el("div", { class: "note" }, el("h3", { text: "What this shows" }), el("p", { text: "Where each part entered this writing environment, as the issuer recorded and signed it. The signed map holds lengths, not words: "
       + "its parts fit this document exactly, and only the holder of the document's key can prove that these are the very characters recorded. "
       + "Every character is counted, spaces included, and deleted text is not. It is not a test for AI: text written elsewhere, by a person or a tool, and pasted in is marked as brought in." }))];
+}
+// Anyone can make a key, and the issuer's name in a certificate is only what its signer wrote there.
+function whoseKey(first, issuer) {
+  return el("p", { class: "whose" }, el("strong", { text: "Whose key is it? " }), el("span", { text: `${first} Anyone can make a key and sign a certificate `
+    + "with it, under any name. Compare this key with the one the company or the Ledger gives you: " }), el("code", { text: issuer }));
 }
 // How far the certificate's time rests on anyone but its issuer: said beside the outcome, because a certificate
 // younger than its anchor is valid all the same.
@@ -457,11 +463,12 @@ async function render(verdict, x) {
   const box = el("div", { class: `outcome ${verdict.outcome}` }, el("div", { class: "word", text: verdict.outcome.toUpperCase() }),
     el("p", { text: verdict.statement }));
   const later = outside(verdict, x.cert);
+  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);
   if (x.cert.scope) out.append(el("p", { text: `The certificate's own statement of its scope: "${x.cert.scope}"` }));
-  out.append(...marked(verdict, x.document));
+  out.append(...marked(verdict, x.document, x.cert.issuer));
   out.append(el("h2", { text: "Link by link" }), list);
   if (left.length) out.append(el("h3", { text: "Other checks" }), checkList(left));
   out.append(...listSection("Relied on", verdict.relies_on || []), ...listSection("Does not establish", verdict.does_not_establish || []));
