@@ -50,6 +50,11 @@ r = compare("Change of 5% in the arm", "Change of \u2212 5% in the arm");
 want(r.outcome === "differs" && r.differences[0].figures, "a minus standing alone before a figure is not named as touching it");
 want(compare("Aims\nTo test the dose\nTo test the route", "Aims\n- To test the dose\n\u2013 To test the route").outcome === "same", "the dashes of a list count as words");
 want(compare("Change\n5 points", "Change\n- 5 points").outcome === "differs", "a dash before a figure at the start of a line is taken for a list's");
+for (const amount of ["EUR 5 m", "x5", "US$ 5", "about EUR 5", "\u20ac5", "(5)", ".5"]) {
+  r = compare(`Loss\n${amount}`, `Loss\n- ${amount}`);
+  want(r.outcome === "differs" && (amount.startsWith("about") || r.differences[0].figures), `a minus before "${amount}" at the start of a line is lost`);
+}
+want(compare("Loss\nEUR\n5 m", "Loss\n- EUR\n5 m").outcome === "differs", "a minus is lost when its figure is on the next line");
 want(csv([["=1+1", 'a"b', " @x", 5]]) === "\ufeff\"'=1+1\",\"a\"\"b\",\"' @x\",\"5\"\r\n", "a cell can start a formula");
 
 // Random edits: the equal words are equal, every word is counted once, and the shape of an edit cannot hide it.

@@ -671,7 +671,8 @@ The certificate page (section 12) therefore compares the two word by word.
 3. **What counts.** Words, digits and punctuation in their order, after
    Unicode normalisation form C. Line breaks, spacing, bullets, invisible
    characters, ligatures, and the forms of quotation marks and dashes do not
-   count, nor does a dash that opens a line before a letter, as in a list.
+   count, nor does a dash that opens a line before a letter, as in a list,
+   unless a figure stands in the next three words: there it can be a minus.
    Capital letters, accents, superscripts and look-alike letters of
    other alphabets do. A word broken at a line's end is joined only into a
    word the certified text has, and its hyphen dropped only between letters.
