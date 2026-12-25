@@ -90,6 +90,12 @@ mark.human_typed{text-decoration:none}
 mark.imported{text-decoration-style:dotted;text-decoration-color:var(--warn)}
 mark.tool_generated{text-decoration-style:solid;text-decoration-color:var(--accent);background:var(--code)}
 mark.tool_edited{text-decoration-style:dashed;text-decoration-color:var(--accent)}
+.versus td{white-space:normal;min-width:11rem;overflow-wrap:anywhere}
+.versus td:first-child{min-width:7rem}
+@media (max-width:40rem){.versus,.versus tbody,.versus tr,.versus td{display:block}.versus thead{display:none}.versus tr{border-bottom:1px solid var(--line);padding:.4rem 0}
+.versus td{border:0}.versus td[data-side]::before{content:attr(data-side);display:block;color:var(--muted);font-size:.8rem}}
+.versus b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
+textarea{font:inherit;display:block;margin:.75rem 0;width:100%;min-height:8rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 .key{list-style:none;margin:.75rem 0;padding:0}
 .key li{margin:.25rem 0}
 .note{border-left:3px solid var(--accent);padding-left:1rem}
@@ -194,6 +200,7 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
 // Pyodide, from this page's own origin. Fetched from elsewhere: the block headers, once the reader presses Check.
 import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable, installLine,
   listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
+import { compare, csv } from "./compare.mjs";
 
 // A link to the anchors page from before this page took its address.
 const asked = new URLSearchParams(location.search).get("commit") || "";
@@ -501,6 +508,111 @@ function outside(verdict, cert) {
     : "Nothing outside the issuer fixes this certificate's time yet. The Ledger anchors its hourly roots after the hour closes, so a new certificate has no anchor. Ask for it again later, and check it again.";
 }
 
+// ---- The application as the reader received it, against the certified text (section 13). The comparison is the page's own
+// work, beside the verdict and never part of it.
+const TOLD = {
+  same: (c) => ["The same words.", `All ${plural(c.certified, "word")} of the certified text are there, in the same order, and nothing else.`],
+  contains: (c) => ["The certified text is there, whole.", `All ${plural(c.certified, "word")} are there, in the same order. What you received also has ${plural(c.outside, "other word")} around them, `
+    + "such as a form's own questions and headings. Read those below: the certificate does not cover them."],
+  differs: (c) => ["Not the same text.", `Of the ${plural(c.certified, "certified word")}, ${plural(c.same, "is", "are")} where the certificate has them. ${[
+    [c.changed + c.missing, "certified word is changed or missing", "certified words are changed or missing"], [c.moved, "certified word stands in another place", "certified words stand in another place"],
+    [c.inside, "word was added within the certified text", "words were added within the certified text"], [c.outside, "word stands around it", "words stand around it"],
+  ].filter(([n]) => n).map(([n, one, many]) => `${plural(n, one, many)}.`).join(" ")}`],
+  another: (c) => ["This looks like another document.", `Only ${plural(c.same + c.moved, "word")} of the ${plural(c.certified, "certified word")} could be matched. Check that you gave the right file.`],
+  empty: () => ["Nothing to compare.", "One of the two texts has no words."],
+};
+const KINDS = { changed: "Changed", missing: "Missing", inside: "Added within the text", moved: "Moved", outside: "Added around the text" };
+function told(d, r) {
+  const side = (list, [from, to]) => {
+    const cell = el("td", { "data-side": list === r.certified ? "The certified text" : "What you received" }), about = 6, most = 60;
+    const say = (i, j) => list.slice(Math.max(0, i), Math.max(0, j)).map((w) => w.raw).join(" ");
+    const middle = to - from > most ? `${say(from, from + most / 2)} [${plural(to - from - most, "more word")}] ${say(to - most / 2, to)}` : say(from, to);
+    if (from > 0) cell.append(el("span", { text: `${from > about ? "... " : ""}${say(from - about, from)} ` }));
+    if (middle) cell.append(el("b", { text: middle }));
+    if (to < list.length) cell.append(el("span", { text: ` ${say(to, to + about)}${to + about < list.length ? " ..." : ""}` }));
+    return cell;
+  };
+  const kind = el("td", {}, el("strong", { text: KINDS[d.kind] }));
+  if (d.figures) kind.append(el("div", { text: "has a figure" }));
+  if (d.alike) kind.append(el("div", { text: "looks the same, but is made of other characters" }));
+  return el("tr", {}, kind, side(r.certified, d.a), side(r.received, d.b));
+}
+function difference(r, notes) {
+  const [word, text] = TOLD[r.outcome](r.count);
+  const box = el("div", { class: `outcome ${{ same: "valid", contains: "valid", differs: "invalid" }[r.outcome] || "indeterminate"}` }, el("p", {}, el("strong", { text: word })), el("p", { text }));
+  const out = [box];
+  if (r.outcome !== "another" && r.differences.length) {
+    const heads = () => el("thead", {}, el("tr", {}, ...["What", "The certified text", "What you received"].map((h) => el("th", { scope: "col", text: h }))));
+    const table = (list) => el("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "The differences" }, el("table", { class: "table versus" }, heads(), el("tbody", {}, ...list.slice(0, 500).map((d) => told(d, r)))));
+    const core = r.differences.filter((d) => d.kind !== "outside"), around = r.differences.filter((d) => d.kind === "outside");
+    // A changed figure can decide a grant, so those come first.
+    core.sort((p, q) => q.figures - p.figures);
+    if (core.length) out.push(el("h3", { text: `${plural(core.length, "difference")}${core.length > 1 && core[0].figures ? ", figures first" : ""}` }), table(core));
+    if (around.length) { const d = el("details", {}, el("summary", { text: `${plural(around.length, "passage")} around the certified text` }), table(around)); d.open = !core.length; out.push(d); }
+    if (Math.max(core.length, around.length) > 500) out.push(el("p", { text: "Each table shows its first 500. The saved file has them all." }));
+    const say = (list, [i, j]) => list.slice(i, j).map((w) => w.raw).join(" ");
+    out.push(el("p", {}, el("span", { text: "Save: " }), download("differences.csv", csv([["What", "Has a figure", "The certified text", "What you received"],
+      ...r.differences.map((d) => [KINDS[d.kind], d.figures ? "yes" : "", say(r.certified, d.a), say(r.received, d.b)])]), "text/csv")));
+  }
+  if (r.invisible) notes.push(`What you received holds ${plural(r.invisible, "invisible character")}, left out of the comparison.`);
+  if (r.mended) notes.push(`${plural(r.mended, "word")} broken at the end of a line ${r.mended === 1 ? "was" : "were"} joined again.`);
+  out.push(el("div", { class: "note" }, el("h3", { text: "What was compared" }), el("p", { text: "Words, digits and punctuation, in their order. Line breaks, spacing, bullets, and the different forms of quotation marks and dashes do not count. "
+    + "Pictures, layout and formatting were not compared. This page did the comparison on this computer. It is not part of the verdict, and the certificate covers only the certified text." }),
+    ...notes.map((text) => el("p", { text }))));
+  return out;
+}
+let documentReader = null;
+async function wordsOf(py, name, bytes) {
+  documentReader = documentReader || get("doc_text.py").then((code) => py.runPython(new TextDecoder().decode(code)));
+  try { await documentReader; } catch (e) { documentReader = null; throw e; }
+  py.globals.set("RECEIVED", new Uint8Array(bytes));
+  try {
+    const answer = JSON.parse(py.runPython("read_json(RECEIVED.to_bytes())"));
+    if (answer.error) throw new Error(`${name}: ${answer.error}`);
+    return answer;
+  } finally { py.runPython("RECEIVED = None"); }
+}
+function comparison(py, certified, first) {
+  const file = el("input", { type: "file", id: "received", accept: ".docx,.txt,text/plain", "aria-label": "The application you received, Word or text file" });
+  const zone = el("label", { class: "extra", id: "drop-received" }, el("b", { text: "The application you received" }), el("span", { class: "muted", text: "A Word file (.docx) or a text file. " }), file,
+    el("span", { class: "pick", text: "Choose a file" }));
+  const pasted = el("textarea", { id: "received-text", "aria-label": "The application's text, pasted", placeholder: "For a PDF or a web form: select all of its text, copy it and paste it here" });
+  const button = el("button", { type: "button", id: "compare", text: "Compare" });
+  const answer = el("div", { id: "comparison", role: "status" });
+  const show = async (name, read) => {
+    button.disabled = true;
+    window.COMPARED = undefined;
+    answer.replaceChildren(el("p", { text: "Comparing." }));
+    await new Promise((ok) => setTimeout(ok, 30));
+    try {
+      const mine = await wordsOf(py, certified.name, certified.bytes), theirs = await read();
+      const r = compare(mine.text, theirs.text);
+      answer.replaceChildren(...(name ? [el("p", { class: "muted", text: `Compared: ${name}.` })] : []), ...difference(r, [...theirs.notes]));
+      window.COMPARED = { outcome: r.outcome, count: r.count, kinds: r.differences.map((d) => d.kind) };
+    } catch (e) {
+      const text = String(e && e.message || e);
+      answer.replaceChildren(el("div", { class: "err" }, el("strong", { text: "Could not compare. " }), el("span", { text })));
+      window.COMPARED = { error: text };
+    }
+    button.disabled = false;
+  };
+  const whole = async (f) => {
+    if (!f) return;
+    if (f.size > LIMIT) { answer.replaceChildren(el("div", { class: "err", text: `${f.name} is over 64 MiB, the most this page reads.` })); return; }
+    const bytes = await f.arrayBuffer();
+    await show(f.name, () => wordsOf(py, f.name, bytes));
+  };
+  file.addEventListener("change", () => whole(file.files[0]));
+  zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("over"); });
+  zone.addEventListener("dragleave", () => zone.classList.remove("over"));
+  zone.addEventListener("drop", (e) => { e.preventDefault(); zone.classList.remove("over"); whole(e.dataTransfer.files[0]); });
+  button.addEventListener("click", () => show("the text you pasted", async () => ({ text: pasted.value, notes: [] })));
+  if (first) show(first.name, () => wordsOf(py, first.name, first.bytes));
+  return [el("h2", { id: "received-title", text: "Is the application you received this text?" }),
+    el("p", { text: "The certificate covers one exact text. Give the application as it reached you, and this page shows every word that differs. It stays on this computer." }),
+    zone, pasted, el("p", { class: "row" }, button), answer];
+}
+
 async function render(verdict, x) {
   const out = $("result");
   const { list, left } = chainOf(verdict, x.cert);
@@ -512,7 +624,10 @@ async function render(verdict, x) {
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);
   if (x.cert.scope) out.append(el("p", { text: `The certificate's own statement of its scope: "${x.cert.scope}"` }));
+  if (x.apart) out.append(el("p", { class: "note", text: `${x.apart.name} is not, byte for byte, the file the certificate covers, so the verdict is invalid for it. This PDF also carries the certified text itself, and the comparison below shows how the two differ in words.` }));
   out.append(...marked(verdict, x.document, x.cert.issuer));
+  if (x.covered) out.append(...comparison(x.py, x.covered, x.apart));
+  else if (x.cert.covers && verdict.outcome !== "invalid") out.append(el("p", { class: "note", id: "no-text", text: "To compare an application you received with the certified text, also give the text file the certificate covers, as the document above. Some certificate PDFs carry it." }));
   out.append(el("h2", { text: "Link by link" }), list);
   if (left.length) out.append(el("h3", { text: "Other checks" }), checkList(left));
   out.append(...listSection("Relied on", verdict.relies_on || []), ...listSection("Does not establish", verdict.does_not_establish || []));
@@ -586,7 +701,16 @@ $("check").addEventListener("submit", async (ev) => {
       const file = answer.checks.find((c) => c.id === "certificate.file");
       const within = !req.file && file && file.status === "pass" && file.data && file.data.from_pdf;
       delete answer.html;
-      await render(answer, { ...got, cert, document: req.file ? given.document.bytes : within ? enclosed(py, given.certificate.bytes, within) : null, html, roots: req.roots, command: words.join(" ") });
+      const text = req.file ? given.document.bytes : within ? enclosed(py, given.certificate.bytes, within) : null;
+      let covered = null, apart = null;
+      if (answer.outcome !== "invalid" && file && file.status === "pass" && text) covered = { name: req.file ? given.document.name : within, bytes: text };
+      else if (req.file && cert.pdf && file && file.status === "fail" && answer.checks.every((c) => c.status !== "fail" || c === file || /\.authorship_text$/.test(c.id))) {
+        // The reader gave the application itself, say as a Word file. The PDF's own copy of the text is used only if it
+        // has the very hash the issuer signed.
+        const own = (() => { try { return enclosed(py, given.certificate.bytes, "application.txt"); } catch { return null; } })();
+        if (own && await sha256(own) === cert.covers) { covered = { name: "application.txt", bytes: own }; apart = given.document; }
+      }
+      await render(answer, { ...got, cert, py, covered, apart, document: text, html, roots: req.roots, command: words.join(" ") });
       light(answer.outcome === "valid" ? cert.anchor_root : null);
       log("Done.");
     }

@@ -17,6 +17,7 @@ import build_page  # noqa: E402
 PAGES = {name: (ROOT / "page" / name).read_text(encoding="utf-8") for name in build_page.PAGES}
 MODULE = (ROOT / "page" / build_page.MODULE).read_text(encoding="utf-8")
 SCRIPTS = {name: build_page.inline(html, "script") for name, html in PAGES.items()} | {build_page.MODULE: MODULE}
+SCRIPTS["compare.mjs"] = (ROOT / "page" / "compare.mjs").read_text(encoding="utf-8")
 
 
 def _doc_policy() -> str:
@@ -42,7 +43,7 @@ def test_one_inline_script_and_style_and_nothing_loaded_from_elsewhere(name):
     assert not re.search(r"<script[^>]*\bsrc=", html)
     assert not re.search(r"<link\b|<img\b|<iframe\b|@import|url\(", html)
     assert not re.search(r"<[^>]*\s(?:on[a-z]+|style)=", html)  # no inline event handlers, no inline style attributes
-    assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs"]
+    assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs", *(["./compare.mjs"] if name == "index.html" else [])]
 
 
 @pytest.mark.parametrize("name", SCRIPTS)
@@ -64,7 +65,7 @@ def test_the_pages_ask_only_the_hosts_their_policy_allows():
     assert {name: len(re.findall(r"\bfetch\(", s)) for name, s in SCRIPTS.items() if "fetch(" in s} == {"index.html": 1, list(SCRIPTS)[2]: 1}
     for name, script in SCRIPTS.items():
         for arg in re.findall(r"(?<![.\w])(?<!function )get\(([^,)]+)", script):
-            assert re.match(r'`\$\{(base|RECORD|origin)\}|site\.(wheel\.file|roots_file|anchors_file|example\.file)$|"site\.json"$', arg.strip()), (name, arg)
+            assert re.match(r'`\$\{(base|RECORD|origin)\}|site\.(wheel\.file|roots_file|anchors_file|example\.file)$|"site\.json"$|"doc_text\.py"$', arg.strip()), (name, arg)
 
 
 def test_the_ledger_is_asked_about_one_key_only_when_the_reader_presses_the_button():
@@ -85,6 +86,12 @@ def test_the_certificate_page_sends_nothing_the_reader_gave():
     assert re.search(r'^const HANDOFF_ORIGINS = \["https://api\.fundingmachine\.ai"\];$', script, re.M)
     listener = script.split('window.addEventListener("message", (e) => {', 1)[1]
     assert listener.strip().startswith("if (!HANDOFF_ORIGINS.includes(e.origin)) return;")
+
+
+def test_the_comparison_is_the_pages_own_word_and_never_the_verdicts():
+    script = SCRIPTS["index.html"]
+    assert "It is not part of the verdict" in script
+    assert not re.search(r"\bimport\b|\bdocument\b\.|\bwindow\b|\bfetch\b", re.sub(r"//.*", "", SCRIPTS["compare.mjs"]))
 
 
 def test_the_report_frame_is_sandboxed_with_nothing_allowed():
