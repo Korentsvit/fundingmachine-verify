@@ -1,0 +1,35 @@
+{
+ "doc_key_hex": "c74965daa82cc662d32beb9298f9f7a2d7114e3e5fff9409a9cd4305c5b3d894",
+ "steps": [
+  {
+   "seq": 2,
+   "content_text": "We will measure the effect on twelve sites."
+  },
+  {
+   "seq": 4,
+   "quote_text": "I declare this is how the document was written."
+  },
+  {
+   "seq": 7,
+   "resync_text": {
+    "removed": [],
+    "changed_and_added": [
+     " Each site enrols forty people."
+    ]
+   }
+  },
+  {
+   "seq": 8,
+   "content_text": "fifteen"
+  },
+  {
+   "seq": 10,
+   "content_text": "We",
+   "change_note": "The adviser found the sentence too long."
+  },
+  {
+   "seq": 11,
+   "quote_text": "I declare this is how the document was written."
+  }
+ ]
+}

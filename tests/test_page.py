@@ -1,5 +1,5 @@
-"""The two pages (page/, docs/HOSTED_PAGE.md sections 11 and 12): each one file whose only script and style are inline
-and pinned by hash, sharing one module of their own, loading nothing from elsewhere, and asking only the hosts their
+"""The three pages (page/, docs/HOSTED_PAGE.md sections 11, 12 and 14): each one file whose only script and style are
+inline and pinned by hash, sharing modules of their own, loading nothing from elsewhere, and asking only the hosts their
 policy names."""
 
 import json
@@ -17,6 +17,7 @@ import build_page  # noqa: E402
 PAGES = {name: (ROOT / "page" / name).read_text(encoding="utf-8") for name in build_page.PAGES}
 MODULE = (ROOT / "page" / build_page.MODULE).read_text(encoding="utf-8")
 SCRIPTS = {name: build_page.inline(html, "script") for name, html in PAGES.items()} | {build_page.MODULE: MODULE}
+SCRIPTS["certificates.mjs"] = (ROOT / "page" / "certificates.mjs").read_text(encoding="utf-8")
 SCRIPTS["compare.mjs"] = (ROOT / "page" / "compare.mjs").read_text(encoding="utf-8")
 
 
@@ -32,7 +33,7 @@ def test_the_policy_the_build_writes_is_the_one_the_specification_requires():
     assert "HASH" not in filled
     for html in PAGES.values():
         assert build_page.csp_hash(build_page.inline(html, "script")) in filled
-    assert filled.count("'sha256-") == 5
+    assert filled.count("'sha256-") == 2 * len(PAGES) + 1
 
 
 @pytest.mark.parametrize("name", build_page.PAGES)
@@ -43,7 +44,7 @@ def test_one_inline_script_and_style_and_nothing_loaded_from_elsewhere(name):
     assert not re.search(r"<script[^>]*\bsrc=", html)
     assert not re.search(r"<link\b|<img\b|<iframe\b|@import|url\(", html)
     assert not re.search(r"<[^>]*\s(?:on[a-z]+|style)=", html)  # no inline event handlers, no inline style attributes
-    assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs", *(["./compare.mjs"] if name == "index.html" else [])]
+    assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs", *([] if name == "anchors.html" else ["./certificates.mjs", "./compare.mjs"])]
 
 
 @pytest.mark.parametrize("name", SCRIPTS)
@@ -62,20 +63,23 @@ def test_the_pages_ask_only_the_hosts_their_policy_allows():
     # Every request goes through get(), in the module, and get() is called only with those constants, the explorers or a
     # file of the site's own that site.json names.
     # The one exception is the certificate page's question to the Ledger, tested below.
-    assert {name: len(re.findall(r"\bfetch\(", s)) for name, s in SCRIPTS.items() if "fetch(" in s} == {"index.html": 1, list(SCRIPTS)[2]: 1}
+    assert {name: len(re.findall(r"\bfetch\(", s)) for name, s in SCRIPTS.items() if "fetch(" in s} == {"certificates.mjs": 1, "common.mjs": 1}
     for name, script in SCRIPTS.items():
         for arg in re.findall(r"(?<![.\w])(?<!function )get\(([^,)]+)", script):
             assert re.match(r'`\$\{(base|RECORD|origin)\}|site\.(wheel\.file|roots_file|anchors_file|example\.file)$|"site\.json"$|"doc_text\.py"$', arg.strip()), (name, arg)
 
 
-def test_the_ledger_is_asked_about_one_key_only_when_the_reader_presses_the_button():
-    script = SCRIPTS["index.html"]
+def test_the_ledger_is_asked_about_the_certificates_keys_only_when_the_reader_presses_the_button():
+    script = SCRIPTS["certificates.mjs"]
     assert re.findall(r'^const KEYS = "(.*?)";$', script, re.M) == ["https://fundingmachine-ledger.vercel.app/api/keys"]
     assert re.findall(r"\bfetch\((.*?), \{(.*?)\}\);", script) == [
         ("`${KEYS}?did=${encodeURIComponent(did)}`",
          ' cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20000) ')]
-    calls = [m.start() for m in re.finditer(r"(?<!function )\baskKey\(", script)]
-    assert len(calls) == 1 and script.rfind('button.addEventListener("click"', 0, calls[0]) > script.rfind("function ", 0, calls[0])
+    assert not re.search(r"(?<!function )\baskKey\(", script)
+    for name in ("index.html", "many.html"):
+        script = SCRIPTS[name]
+        calls = [m.start() for m in re.finditer(r"\baskKey\(", script)]
+        assert len(calls) == 1 and script.rfind('button.addEventListener("click"', 0, calls[0]) > script.rfind("function ", 0, calls[0])
 
 
 def test_the_certificate_page_sends_nothing_the_reader_gave():

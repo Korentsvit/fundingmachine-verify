@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from fmverify import jcs  # noqa: E402
+from fmverify.ledger_events import REASONED  # noqa: E402
 
 
 def b64url(b: bytes) -> str:
@@ -73,7 +74,8 @@ class Writer:
         self.minute = 0
         self.texts: dict[int, str] = {}  # seq -> the text an event inserted (never leaves a tenant)
         self.extra: dict[int, dict] = {}  # seq -> more journal fields: resync texts, quotations, declarations
-        self.contract = "ledger-event/v0"  # a writer may move to v0.1 mid-document
+        self.contract = "ledger-event/v0"  # a writer may move to a later version mid-document
+        self.why: tuple[str, str | None] | None = None  # v0.2: the reason given with each change while it is set, and its explanation
         self.signer_name: str | None = None
 
     def keyed(self, text: str) -> str:
@@ -90,6 +92,9 @@ class Writer:
              fidelity: str = "live") -> dict:
         sid, key = self.sessions[session]
         self.minute += 1
+        why = self.why if type_ in REASONED else None
+        if why:
+            payload = {**payload, "change_reason": {"code": why[0], "note_hash": None if why[1] is None else self.keyed(why[1])}}
         ev = {"contract": self.contract, "event_id": uuid_from(f"{self.name} event {len(self.events) + 1}"), "type": type_,
               "doc_id": self.doc_id, "tenant_id": self.tenant, "session_id": sid, "seq": len(self.events) + 1,
               "ts": f"2026-10-16T08:{self.minute // 60:02d}:{self.minute % 60:02d}.000Z" if self.minute < 3600 else "2026-10-16T08:59:59.000Z",
@@ -100,6 +105,8 @@ class Writer:
         self.events.append(ev)
         if type_ in ("edit.insert", "edit.replace", "import.paste", "tool.generate", "tool.edit"):
             self.texts[ev["seq"]] = content if content is not None else ""
+        if why and why[1] is not None:
+            self.extra[ev["seq"]] = {"change_note": why[1]}
         return ev
 
     # Actors.
@@ -306,6 +313,31 @@ def v01_chain(resync_first: bool = True, empty_document: bool = False, close: bo
     return w
 
 
+def v02_chain() -> Writer:
+    """Signed under v0.1, then changed under v0.2 with a reason for each change, and signed again."""
+    w = Writer("fm-verify chain v0.2")
+    w.contract = "ledger-event/v0.1"
+    w.open("s1", ("st-1", "approach", "call:example/approach"))
+    w.insert("s1", "st-1", 0, "We will measure the effect on twelve sites.")
+    w.bind("s1", "st-1", 0, 42, "b1")
+    w.sign("s1", EXPORTED, meaning="authorship")
+    w.close("s1")
+    w.contract = "ledger-event/v0.2"
+    w.open("s2")
+    w.why = ("not_known", None)
+    w.resync("s2", changed=(("st-1", 43, 43, " Each site enrols forty people."),))
+    w.why = ("correction", None)
+    w.replace("s2", "st-1", 32, 38, "fifteen")
+    w.why = ("new_evidence", None)
+    w.unbind("s2", "b1")
+    w.why = ("other", "The adviser found the sentence too long.")
+    w.tool_edit("s2", "st-1", 0, 7, "We")
+    w.why = None
+    w.sign("s2", EXPORTED, meaning="authorship")
+    w.close("s2")
+    return w
+
+
 def resign(ev: dict, key: Ed25519PrivateKey) -> dict:
     return sign_event(ev, key)
 
@@ -461,13 +493,13 @@ def build(fix: Path) -> Writer:
                                                       "outcome": "invalid", "index": len(emptied.events) - 1, "code": "document_empty"})
     later = copy.deepcopy(v1.events)
     v1_keys = {sid: key for sid, key in v1.sessions.values()}
-    later[-1] = resign(dict(later[-1], contract="ledger-event/v0.2"), v1_keys[later[-1]["session_id"]])
-    v01_case("v01-unknown-contract", v1, {"description": ("The last event names ledger-event/v0.2, a version this verifier does not "
+    later[-1] = resign(dict(later[-1], contract="ledger-event/v0.99"), v1_keys[later[-1]["session_id"]])
+    v01_case("v01-unknown-contract", v1, {"description": ("The last event names ledger-event/v0.99, a version this verifier does not "
                                                           "read: indeterminate, not invalid"),
                                           "outcome": "indeterminate", "index": len(later) - 1, "code": "schema"}, evs=later)
 
-    def v01_disclosure(name: str, disc: dict, expected: dict) -> None:
-        v01_case(name, v1, expected)
+    def v01_disclosure(name: str, disc: dict, expected: dict, wr: Writer = v1) -> None:
+        v01_case(name, wr, expected)
         (out / name / "disclosure.json").write_text(json.dumps(disc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         exp = json.loads((out / name / "expected.json").read_text())
         exp["disclosure"] = "disclosure.json"
@@ -482,6 +514,30 @@ def build(fix: Path) -> Writer:
     v01_disclosure("disclosure-v01-wrong-signer-name", renamed,
                    {"description": "The journal names the signer differently from the name the sign event's hash covers",
                     "outcome": "invalid", "failing": ["disclosure.replay"]})
+
+    # ledger-event/v0.2, read since 0.6.0: a reason with every change after a signature.
+    v2 = v02_chain()
+    at = {t: next(i for i, e in enumerate(v2.events) if e["type"] == t) for t in ("edit.replace", "tool.edit")}
+    v2_keys = {sid: key for sid, key in v2.sessions.values()}
+    v01_case("v02-reasons-valid", v2, {"description": ("Signed, then changed and signed again under v0.2: each change after the first "
+                                                       "signature carries a reason, one with the keyed hash of an explanation"),
+                                       "outcome": "valid", "since": "0.6.0", "head": event_hash(v2.events[-1]), "events": len(v2.events)})
+    for name, i, reason, code, what in (
+            ("v02-reason-missing", at["edit.replace"], None, "change_reason_missing", "A change after the signature that gives no reason"),
+            ("v02-reason-in-words", at["tool.edit"], {"code": "other", "note_hash": "the adviser asked"}, "schema",
+             "A reason written in words, which would leave the tenant")):
+        p = {k: v for k, v in v2.events[i]["payload"].items() if k != "change_reason"}
+        v01_case(name, v2, {"description": what, "outcome": "invalid", "since": "0.6.0", "index": i, "code": code},
+                 evs=_changed(v2.events, v2_keys, i, {"payload": p if reason is None else {**p, "change_reason": reason}}))
+    v01_case("v02-reason-under-v0.1", v2, {"description": "An event of v0.1 that carries a reason, which only v0.2 defines", "outcome": "invalid", "since": "0.6.0",
+                                           "index": at["edit.replace"], "code": "schema"},
+             evs=_changed(v2.events, v2_keys, at["edit.replace"], {"contract": "ledger-event/v0.1"}))
+    v01_disclosure("disclosure-v02-valid", v2.journal(), {"description": "The journal of the v0.2 chain, the explanation of a change with it",
+                                                          "outcome": "valid", "since": "0.6.0"}, v2)
+    told = copy.deepcopy(v2.journal())
+    next(s for s in told["steps"] if "change_note" in s)["change_note"] = "The funder asked for it."
+    v01_disclosure("disclosure-v02-another-explanation", told, {"description": "The journal explains a change differently from what the event's hash covers",
+                                                                "outcome": "invalid", "since": "0.6.0", "failing": ["disclosure.replay"]}, v2)
     return w
 
 

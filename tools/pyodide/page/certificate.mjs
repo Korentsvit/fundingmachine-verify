@@ -6,8 +6,8 @@
 //   node certificate.mjs SITE REPO [chrome executable]
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { crc32 } from "node:zlib";
 import { chromium } from "playwright-core";
+import { TWO_TEXTS, docx } from "./docx.mjs";
 import { answerExplorers, headersOf, serve } from "./site.mjs";
 
 const [site, repo, chrome] = process.argv.slice(2);
@@ -154,7 +154,7 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
   const leaked = { status: "compromised", until: "2026-11-01T00:00:00.000Z", compromised_at: "2026-11-02T10:30:00.000Z" };
   for (const [what, how, expected] of [
     ["active", say(200, key(did, { status: "active" })), "Yes. The Ledger made this key and signs with it today."],
-    ["retired", say(200, key(did, { status: "retired", until: "2026-11-01T00:00:00.000Z" })), "stopped signing with it on 2026-11-01 00:00 UTC"],
+    ["retired", say(200, key(did, { status: "retired", until: "2026-11-01T00:00:00.000Z" })), "nothing outside the issuer shows that this record existed before then"],
     ["retired before this certificate was issued", say(200, key(did, { status: "retired", until: before })), "Take care. The Ledger made this key and stopped signing with it on"],
     ["retired, with no time", say(200, key(did, { status: "retired" })), "Not checked."],
     ["compromised", say(200, key(did, leaked)), "Take care. The Ledger made this key, and the key leaked. The Ledger recorded the leak on 2026-11-02 10:30 UTC"],
@@ -173,7 +173,7 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
     want(text.includes(expected), `${what}: ${text}`);
     // The comparison below the verdict opens with what the Ledger said about the key.
     if (expected !== "Not checked.") {
-      const good = /^(active|retired)$/.test(what), lead = await page.evaluate(() => { const p = document.querySelector("#comparison .lead"); return p.hidden ? "" : p.textContent; });
+      const good = what === "active", lead = await page.evaluate(() => { const p = document.querySelector("#comparison .lead"); return p.hidden ? "" : p.textContent; });
       want(good ? lead === "" : /The certificate itself is not confirmed/.test(lead), `${what}, and the comparison opens: ${lead}`);
     }
     want(expected !== "Not checked." || text.includes("says nothing about the key"), `${what}: ${text}`);
@@ -187,9 +187,50 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
   await page.waitForFunction(() => /No\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
   want(/did=did%3Akey%3Az6Mk/.test(seen.at(-1)), `a record certificate's key was asked for as ${seen.at(-1)}`);
   const ours = decodeURIComponent(seen.at(-1).split("did=")[1]);
+  answer = say(200, key(ours, { status: "retired", until: "2026-11-01T00:00:00.000Z" })); // anchored on 17 October, while it signed
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /^Yes\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
+  answer = say(200, key(ours, { status: "retired", until: "2026-10-16T00:00:00.000Z" })); // stopped a day and more before that
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /the first proof from outside is later, from 2026-10-17 19:12 UTC/.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
   answer = say(200, key(ours, { status: "retired", until: "2026-01-01T00:00:00.000Z" }));
   await page.click("#ask-key");
   await page.waitForFunction(() => /says it was issued on 20.*after that/.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
+});
+// A certificate whose signing key was replaced after its hour. Pages pinned before 0.6.0 cannot read one, and say so.
+await run("a replaced signing key: the issuer's key and each earlier one asked about, the issuer's first", async ({ page, want, context }) => {
+  const at = (name) => fixture("certificate", "cert-v0.3-not-anchored-yet", name), LEDGER = "fundingmachine-ledger.vercel.app";
+  const cert = JSON.parse(readFileSync(at("certificate.json"), "utf8")), did = cert.issuer.id;
+  const seen = [];
+  let answers = {};
+  await context.route(`https://${LEDGER}/**`, (route) => {
+    const q = new URL(route.request().url()).searchParams.get("did");
+    seen.push(q);
+    const k = q === did ? { status: "active", until: null } : answers[seen.length - 1] || { status: "retired", until: "2026-10-16T09:08:00.000Z" };
+    const none = q === did && answers.unknown;
+    return route.fulfill({ status: none ? 404 : 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(none ? { error: { code: "key_unknown" } } : { contract: "ledger-keys/v0", key: { did: q, ...k } }) });
+  });
+  await ready(page);
+  await page.setInputFiles("#certificate", at("certificate.json"));
+  const { v, text } = await check(page);
+  if (!v.checks.some((c) => c.id === "certificate.key_handover")) { want(v.outcome !== "valid", "an unread version is valid"); return; }
+  want(v.outcome === "valid" && /has replaced its key since/.test(text), `${v.outcome}: ${text.slice(0, 600)}`);
+  const ask = async (how) => {
+    answers = how; seen.length = 0;
+    await page.click("#ask-key");
+    await page.waitForFunction(() => !document.getElementById("ask-key").disabled, null, { timeout: 30000 });
+    return page.textContent("#key-answer");
+  };
+  let said = await ask({});
+  want(seen.length === 3 && seen[0] === did && new Set(seen).size === 3, `asked ${seen}`);
+  want(/^Yes\. The Ledger made this key/.test(said) && !/No\.|Take care/.test(said) && /also made the earlier key/.test(said), `all known: ${said}`);
+  said = await ask({ unknown: true });
+  want(/^No\. The Ledger did not make this key/.test(said) && seen.length === 1, `a forged handover: ${said}, asked ${seen.length}`);
+  said = await ask({ 1: { status: "compromised", until: null, compromised_at: "2026-10-16T09:05:00.000Z" } });
+  want(/^No\. An earlier key .* which does not count\./.test(said), `handed over at its leak: ${said}`);
+  said = await ask({ 1: { status: "compromised", until: null, compromised_at: "2026-10-17T00:00:00.000Z" } });
+  want(/^Take care\. An earlier key/.test(said) && /Yes\./.test(said), `leaked later: ${said}`);
 });
 await run("four files in one drop: each taken for what it is", async ({ page, want }) => {
   await ready(page);
@@ -224,23 +265,6 @@ await run("four files in one drop: each taken for what it is", async ({ page, wa
   want(two.v.outcome === "valid", `the PDF without its text, and the text: ${two.v.outcome || two.v.error}`);
   if (await page.locator("#drop-authorship").isVisible()) want(await page.locator("#result .words mark").count() > 1, "the PDF without its text, and the text: nothing is marked");
 });
-// A Word file as Word stores one, without its compression: enough of a zip for one part and what names it.
-function docx(paragraphs, more = "") {
-  const x = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const parts = [["_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
-    ["word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.map((t) => `<w:p><w:r><w:t xml:space="preserve">${x(t)}</w:t></w:r></w:p>`).join("")}${more}</w:body></w:document>`]];
-  const front = [], list = [];
-  let at = 0;
-  for (const [name, text] of parts) {
-    const n = Buffer.from(name), d = Buffer.from(text), h = Buffer.alloc(30), c = Buffer.alloc(46);
-    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc32(d), 14); h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
-    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc32(d), 16); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
-    front.push(h, n, d); list.push(c, n); at += 30 + n.length + d.length;
-  }
-  const end = Buffer.alloc(22), dir = Buffer.concat(list);
-  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(parts.length, 8); end.writeUInt16LE(parts.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
-  return Buffer.concat([...front, dir, end]);
-}
 await run("the application received, against the certified text: every changed word, in this tab alone", async ({ page, want, asked }) => {
   const text = readFileSync(map_case("exported.txt"), "utf8"), lines = text.split("\n");
   const compared = async (act) => {
@@ -259,7 +283,7 @@ await run("the application received, against the certified text: every changed w
   want(c.outcome === "same" && !c.doubts.length && /The same words\./.test(c.text) && /no other words were found/.test(c.text) && /These are the words the file holds\./.test(c.text), `the same text in a Word file: ${JSON.stringify(c)}`);
   want(/Whose key signed the certificate has not been checked/.test(c.text), `a comparison that does not say the key is unchecked: ${c.text}`);
   want(await page.locator("#comparison .outcome").count() === 0, "the comparison wears the verdict's frame");
-  c = await compared(give("two texts.docx", docx(lines, `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="zz"/><mc:Fallback><w:p><w:r><w:t>not so</w:t></w:r></w:p></mc:Fallback></mc:AlternateContent>`)));
+  c = await compared(give("two texts.docx", docx(lines, TWO_TEXTS)));
   want(c.doubts.length === 1 && /This page cannot tell\./.test(c.text) && !/The same words\./.test(c.text), `a file Word may show otherwise: ${JSON.stringify(c)}`);
   c = await compared(give("form.docx", docx(["1. Describe your project", ...lines, "Signature"])));
   want(c.outcome === "contains" && c.count.outside === 5, `the text in a form: ${JSON.stringify(c)}`);
@@ -291,6 +315,125 @@ await run("the application received, against the certified text: every changed w
   want(await page.locator("#received").count() === 0, "an invalid certificate, and its text is offered as certified");
   want(asked.size === 0, `asked ${[...asked]}`);
 }, { viewport: { width: 390, height: 844 } });
+// Many certificates in one drop (docs/HOSTED_PAGE.md, section 14).
+const readyMany = (page) => page.waitForFunction(() => document.getElementById("go").textContent === "Check", null, { timeout: 180000 });
+async function checkMany(page, files) {
+  await page.setInputFiles("#files", files);
+  await page.click("#go");
+  await page.waitForFunction(() => window.RESULTS, null, { timeout: 180000 });
+  return page.evaluate(() => ({ rows: window.RESULTS, sum: (document.getElementById("sum") || {}).textContent, text: document.getElementById("result").innerText,
+    cells: [...document.querySelectorAll(".found tbody tr")].map((tr) => [...tr.children].map((td) => td.textContent)), wide: document.documentElement.scrollWidth }));
+}
+const cert_of = (name) => readFileSync(fixture("certificate", name, "certificate.json"));
+await run("a whole call in one drop: a verdict for each, and what only shows across them", async ({ page, want, asked }) => {
+  await readyMany(page);
+  want(asked.size === 0, `asked ${[...asked]} before the reader pressed Check`);
+  await page.click("#go");
+  want(/Choose the certificates first/.test(await page.textContent("#now")), "nothing chosen, and the page does not say so");
+  const r = await checkMany(page, [file("01 Public.pdf", readFileSync(join(site, "example-certificate.pdf"))), file("02 record.json", real_json), file("02 record.sig", real_sig.buffer),
+    file("03 no signature.json", real_json), file("04 <b>Ltd</b>.json", cert_of("authorship-map-valid")), file("05 other name.json", cert_of("authorship-map-valid")),
+    file("06 altered.json", cert_of("tampered-after-signing")), file("07 other record.json", cert_of("valid-not-anchored")), file("08 same text.json", cert_of("authorship-map-text-written-otherwise")),
+    file("09 plain.pdf", readFileSync(fixture("certificate", "pdf-no-attachment", "certificate.pdf"))), file("10 newer.json", cert_of("unknown-version")), file("notes.txt", Buffer.from("notes"))]);
+  const word = r.rows.map((x) => `${x.name.slice(0, 2)} ${x.word}`).join("; ");
+  want(word === "01 Valid; 02 Valid; 03 Could not be read; 04 Valid; 05 Valid; 06 Not valid; 07 Valid; 08 Valid; 09 Not a certificate; 10 Could not be settled", word);
+  want(r.sum === "6 valid, 1 not valid, 1 could not be settled, 2 not read as a certificate.", r.sum);
+  const row = (n) => r.rows.find((x) => x.name.startsWith(n)), flags = (n) => row(n).flags.join(" ");
+  want(row("01").time === "Bitcoin" && row("02").time === "Bitcoin", `time fixed by ${row("01").time}, ${row("02").time}`);
+  want(/Add the \.sig file/.test(row("03").why.join()), row("03").why.join());
+  want(flags("05") === 'The same file as "04 <b>Ltd</b>.json".', `a copy: ${flags("05")}`);
+  want(/very same text as "08/.test(flags("07")) && /very same text as "07/.test(flags("08")) && !/Nobody has confirmed/.test(flags("07")), `one text twice: ${flags("07")} | ${flags("08")}`);
+  want(flags("01") === 'The same certificate as "02 record.json", in another form or issued again.', `one certificate as PDF and as JSON: ${flags("01")}`);
+  want(!row("06").flags.length && row("06").key === undefined && !/06 altered/.test(r.rows.flatMap((x) => x.flags).join()), "an invalid certificate's words are used");
+  want(r.cells[3][0] === "04 <b>Ltd</b>.json" && await page.locator(".found b").count() === 0, "a file name became markup");
+  want(/57\.1% typed, 20\.5% brought in/.test(r.cells[3][4]) && r.cells[5][4] === "" && r.cells[5][2] === "", `shares ${r.cells[3][4]} | ${r.cells[5][4]}`);
+  want(/notes\.txt/.test(r.text) && r.text.includes("not that the application is good, true or its author's own"), "the page does not say what it left out, or what a verdict is not");
+  want([...asked].sort().join() === "blockstream.info,mempool.space", `asked ${[...asked]}`);
+  await page.check("#only");
+  const shown = await page.locator(".found tbody tr").count();
+  want(shown === r.rows.length, `${shown} rows need a look`);
+  const [got] = await Promise.all([page.waitForEvent("download"), page.click("#result a[download]")]);
+  const table = readFileSync(await got.path(), "utf8").replace(/^\ufeff/, "").trimEnd().split(/\r?\n/);
+  want(got.suggestedFilename() === "certificates.csv" && table.length === 11 && table[0].split(`","`).length === 17, `the saved table: ${table.length} lines, ${table[0]}`);
+  want(new RegExp(JSON.parse(cert_of("authorship-map-valid")).credentialSubject.document.exported_sha256).test(table[4]), "the saved table does not carry the whole hash");
+  await page.click("#clear");
+  want(await page.locator("#result").isHidden() && await page.locator("#given").isHidden(), "Clear left something behind");
+}, { query: "many.html" });
+await run("files made to break the table: each spoils its own row at most", async ({ page, want }) => {
+  await readyMany(page);
+  const broken = cert_of("valid-not-anchored").toString("utf8").replace(/"human_typed":\s*"57\.1"/g, '"human_typed":NaN');
+  want(broken.includes("NaN"), "nothing was broken");
+  const r = await checkMany(page, [file("a honest.json", cert_of("valid-not-anchored")), file("b nan.json", Buffer.from(broken)), file("c \u202egpj.json", cert_of("valid-no-root-yet")),
+    file("certificate.json", real_json), file("certificate.json", real_json), file("certificate.sig", real_sig.buffer)]);
+  want(r.rows.length === 5 && r.rows[0].outcome === "valid" && r.rows[1].outcome !== "valid" && r.rows[2].outcome === "valid", JSON.stringify(r.rows));
+  want(!/\u202e/.test(r.text) && r.rows[2].name === "c \ufffdgpj.json", "a file name turns the text round");
+  want(r.rows.slice(3).every((x) => x.outcome === "unread" && /Several files here have this name/.test(x.why.join())), `one name twice: ${JSON.stringify(r.rows.slice(3))}`);
+}, { query: "many.html" });
+await run("a copy that names a version nobody reads: credited to no key, and no mark on the honest one", async ({ page, want }) => {
+  await readyMany(page);
+  const as = (v, more = (t) => t) => Buffer.from(more(cert_of("valid-not-anchored").toString("utf8").replace(/ledger-certificate\/v[\d.]+/g, `ledger-certificate/${v}`)));
+  const r = await checkMany(page, [file("a honest.json", cert_of("valid-not-anchored")), file("b copy.json", as("v9", (t) => t.replace(/"57\.1"/g, '"99.9"')))]);
+  want(r.rows[0].outcome === "valid" && !r.rows[0].flags.length && r.rows[0].key === 1, `the honest one: ${JSON.stringify(r.rows[0])}`);
+  want(r.rows[1].outcome === "indeterminate" && r.rows[1].key === undefined && !r.rows[1].flags.length && !/99\.9/.test(r.text), `the copy: ${JSON.stringify(r.rows[1])}`);
+  want(/signed only this one/.test(r.cells[0][5]), `the honest key: ${r.cells[0][5]}`);
+  await page.goto(`${origin}/`);
+  await ready(page);
+  await page.setInputFiles("#certificate", file("copy.json", as("v9")));
+  const one = await check(page);
+  want(one.v.outcome === "indeterminate" && await page.locator("#ask-key").count() === 0, "alone, and the page asks about a key whose signature nobody checked");
+}, { query: "many.html" });
+await run("a stranger's certificate for a rival's text, and a company that replaced its key", async ({ page, want, context }) => {
+  const LEDGER = "fundingmachine-ledger.vercel.app", first = JSON.parse(cert_of("valid-not-anchored")).issuer.id, second = JSON.parse(cert_of("cert-v0.3-not-anchored-yet")).issuer.id;
+  let ours = [first];
+  await context.route(`https://${LEDGER}/**`, (route) => {
+    const did = new URL(route.request().url()).searchParams.get("did"), k = ours.includes(did);
+    return route.fulfill({ status: k ? 200 : 404, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(k
+      ? { contract: "ledger-keys/v0", key: { did, ...(did === second || ours.length === 1 ? { status: "active", until: null } : { status: "retired", until: "2026-10-16T09:08:00.000Z" }) } } : { error: { code: "key_unknown" } }) });
+  });
+  await readyMany(page);
+  const r = await checkMany(page, [file("a honest.json", cert_of("valid-not-anchored")), file("b other key.json", cert_of("cert-v0.3-not-anchored-yet"))]);
+  const both = r.rows[1].outcome === "valid"; // an older verifier does not read a replaced key and cannot settle the second
+  if (!both) { want(!r.rows[0].flags.length && r.rows[1].key === undefined, `a version not read is credited to a key: ${JSON.stringify(r.rows)}`); return; }
+  want(/very same text as "b other key\.json"\. Nobody has confirmed yet who signed the other/.test(r.rows[0].flags.join(" ")), `before the answers: ${JSON.stringify(r.rows[0])}`);
+  want(/replaced by Key 2, says a certificate/.test(r.cells[0][5]), `the first key: ${r.cells[0][5]}`);
+  const ask = async () => { await page.click("#ask-keys"); await page.waitForFunction(() => !document.getElementById("ask-keys").disabled, null, { timeout: 30000 });
+    return page.evaluate(() => ({ sum: document.getElementById("sum").textContent, only: document.querySelector("#only").parentElement.textContent, rows: [...document.querySelectorAll(".found tbody tr")].map((tr) => tr.textContent) })); };
+  let now = await ask();
+  want(now.sum === "1 valid, 1 not issued by the Ledger.", `the sum after a No: ${now.sum}`);
+  want(!/very same text|same writing record/.test(now.rows.join()) && /Not the Ledger's/.test(now.rows[1]) && !/% typed/.test(now.rows[1]), `the rows after a No: ${now.rows.join(" | ")}`);
+  // The same two, and the Ledger made every key: one company, which replaced its key.
+  const keys = JSON.parse(cert_of("cert-v0.3-not-anchored-yet")).credentialSubject.key_handover.events.length;
+  want(keys === 2, "the case changed");
+  ours = { length: 9, includes: () => true };
+  now = await ask();
+  want(/replaced by Key 2: one signer/.test(now.rows[0]) && /replaced Key 1: one signer/.test(now.rows[1]) && !/Nobody has confirmed/.test(now.rows.slice(1).join()), `one company's two keys: ${now.rows.join(" | ")}`);
+}, { query: "many.html" });
+await run("the keys of a whole call: each asked about once, on the button, and a key that is not the Ledger's marked", async ({ page, want, context, asked }) => {
+  const LEDGER = "fundingmachine-ledger.vercel.app", seen = [], ours = JSON.parse(cert_of("valid-not-anchored")).issuer.id;
+  let down = false;
+  await context.route(`https://${LEDGER}/**`, (route) => {
+    const did = new URL(route.request().url()).searchParams.get("did");
+    seen.push(did);
+    if (down) return route.abort();
+    return route.fulfill({ status: did === ours ? 200 : 404, contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify(did === ours ? { contract: "ledger-keys/v0", key: { did, status: "active", until: null } } : { error: { code: "key_unknown" } }) });
+  });
+  await readyMany(page);
+  const r = await checkMany(page, [file("a.json", cert_of("valid-not-anchored")), file("b.json", cert_of("authorship-map-valid")), file("c.json", cert_of("tampered-after-signing")),
+    file("d.pdf", readFileSync(join(site, "example-certificate.pdf")))]);
+  want(!asked.has(LEDGER), "the Ledger was asked before the reader pressed the button");
+  want(r.wide <= 390, `the page is ${r.wide} pixels wide`);
+  const ask = async () => { await page.click("#ask-keys"); await page.waitForFunction(() => !document.getElementById("ask-keys").disabled, null, { timeout: 30000 }); return page.textContent("#asked"); };
+  down = true;
+  let said = await ask();
+  want(/could not be had for 3 certificates\. That says nothing about their keys/.test(said), `no answer: ${said}`);
+  down = false; seen.length = 0;
+  said = await ask();
+  const keys = [...new Set(r.rows.map((x) => x.key).filter(Boolean))].length;
+  want(seen.length === keys && new Set(seen).size === keys, `${seen.length} questions for ${keys} keys`);
+  const row = await page.textContent(".found tbody tr:last-child"), first = await page.textContent(".found tbody tr:first-child"), bad = await page.textContent(".found tbody tr:nth-child(3)");
+  want(/Yes\./.test(first) && /No\.The Ledger did not make this key/.test(row) && !/Yes\.|No\./.test(bad), `${first} | ${row} | ${bad}`);
+  want(/1 certificate needs a look because of a key/.test(said), said);
+}, { viewport: { width: 390, height: 844 }, query: "many.html" });
 await run("a file that is no certificate: invalid or could not check, never valid", async ({ page, want }) => {
   await ready(page);
   await page.setInputFiles("#certificate", file("letter.pdf", Buffer.from("%PDF-1.4 a letter")));

@@ -1,0 +1,7 @@
+{
+ "description": "Signed, then changed and signed again under v0.2: each change after the first signature carries a reason, one with the keyed hash of an explanation",
+ "outcome": "valid",
+ "since": "0.6.0",
+ "head": "5caa2017aabc076f136ada92dab79c7bcc8aa50b1f9cf94b32c0a336e376bcd5",
+ "events": 12
+}

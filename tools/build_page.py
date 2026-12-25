@@ -5,7 +5,7 @@
 DIR is the `pyodide` npm package of the pinned version (`npm install pyodide@0.27.7`, then
 node_modules/pyodide). SITE receives:
 
-* index.html (a certificate checked, and the anchor timeline), anchors.html (every anchor checked) and common.mjs,
+* index.html (a certificate checked, and the anchor timeline), many.html (many at once), anchors.html (every anchor checked) and common.mjs,
   the module the two share, as committed;
 * anchors.json, the timeline's figures: every anchor and every anchored hour in the listing filed with the newest
   verdict under verdicts/ledger-anchors/, each with its first Bitcoin block, from that verdict's headers.txt;
@@ -206,9 +206,9 @@ def release_wheel(pin: dict, local: Path | None = None) -> bytes:
 PAGE_NEEDS = {"fmverify/api.py": ("verify", "verify_json", "bitcoin_heights"), "fmverify/pdf.py": ("extract",),
               "fmverify/base58.py": ("ed25519_did_key",)}
 
-PAGES = ("index.html", "anchors.html")
+PAGES = ("index.html", "many.html", "anchors.html")
 MODULE = "common.mjs"
-PARTS = ("compare.mjs", "doc_text.py")  # what one page alone uses
+PARTS = ("certificates.mjs", "compare.mjs", "doc_text.py")  # what not every page uses
 # The certificate the page offers as its example: one of the two the Ledger's public submission index lists.
 EXAMPLE = {"source": "verdicts/certificates/2026-10-17T2110Z/certificate.pdf", "file": "example-certificate.pdf",
            "name": "certificate.pdf"}
@@ -256,7 +256,7 @@ def notice(site: Path, info: dict, licence_texts: list[dict]) -> str:
     lines += [f"{info['wheel']['file']}", f"  fm-verify {wheel['version']}, {origin} (commit {fm['commit']}).",
               f"  Licence: {wheel['licence']}; its licence file is inside the wheel ({', '.join(wheel['files'])}).",
               f"  Source: {SOURCE}", ""]
-    lines += ["index.html, anchors.html, common.mjs, compare.mjs, doc_text.py, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
+    lines += ["index.html, many.html, anchors.html, common.mjs, certificates.mjs, compare.mjs, doc_text.py, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
               f"  This repository's own files, Apache-2.0. Source: {SOURCE}", ""]
     t = {x["file"]: x for x in licence_texts}
     lines += [", ".join(PYODIDE_FILES), f"  Pyodide {PYODIDE['version']}. Licence: {t['LICENSE-pyodide.txt']['licence']}, "

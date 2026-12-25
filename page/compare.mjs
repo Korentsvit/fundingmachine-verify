@@ -13,6 +13,9 @@ const INVISIBLE = /[\u00ad\u200b-\u200e\u2060-\u2064\ufeff]/gu;
 // These change the order in which characters are shown, so "12" can be read as "21". They count as part of their word.
 const TURNS = /[\u061c\u200f\u202a-\u202e\u2066-\u2069]/gu;
 const BULLET = /^[\u2022\u25e6\u25aa\u25ab\u2023\u25cf\u25cb\u25a0\u25a1\uf0b7]+$/u;
+// A dash before a letter at the start of a line is a list's, unless a figure stands in the next three words, over a
+// line's end too: in "- EUR 5 m" it can be a minus, so there it counts.
+const DASHED = /(?<=^|[\v\f])[^\S\n\r\u2028\u2029\v\f]*[-\u2010-\u2015](?=\s+\p{L})(?!(?:\s+\S+){0,2}\s+\S*\p{N})/gmu;
 // A word is a run without white space. Scripts written without spaces are taken character by character.
 const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]+/gu;
 
@@ -22,7 +25,7 @@ export const fold = (s) => [...s.normalize("NFC").replace(INVISIBLE, "")].map((c
 export function words(text) {
   const out = [];
   let invisible = 0, turned = 0;
-  text.split(/\r\n|[\n\r\u2028\u2029\v\f]/).forEach((line, at) => {
+  text.replace(DASHED, "").split(/\r\n|[\n\r\u2028\u2029\v\f]/).forEach((line, at) => {
     for (const [raw] of line.matchAll(WORD)) {
       invisible += (raw.match(INVISIBLE) || []).length;
       turned += (raw.match(TURNS) || []).length;
@@ -231,7 +234,8 @@ export function compare(certified, received) {
       count[kind] += size(c);
     }
   }
-  const digits = (s, r) => s.slice(...r).some((w) => /\p{N}/u.test(w));
+  // A sign that stands alone before a figure belongs to it: "- 5%" is not "5%", nor "- EUR 5" "EUR 5".
+  const digits = (s, r) => s.slice(...r).some((w, i) => /\p{N}/u.test(w) || (/^[-+\u00b1<>\u2264\u2265=~\u2248]+$/u.test(w) && s.slice(r[0] + i + 1, r[0] + i + 3).some((n) => /\p{N}/u.test(n))));
   for (const d of differences) d.figures = d.kind !== "moved" && d.kind !== "outside" && (digits(a, d.a) || digits(b, d.b));
   differences.sort((p, q) => p.a[0] - q.a[0] || p.b[0] - q.b[0]);
   const held = count.same + count.moved;

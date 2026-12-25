@@ -46,6 +46,15 @@ want(compare("the CB1 receptor", "the CB-\n1 receptor").outcome === "differs", "
 want(compare("up to 12", "up to \u202e12\u202c").differences.length === 1 && compare("a", "\u202ea").turned === 1, "turned text is not counted");
 want(compare("\u5267\u91cf\u4e3a\u5341\u6beb\u514b", "\u5267\u91cf\u4e3a\u767e\u6beb\u514b").count.changed === 1, "a script without spaces is not compared by character");
 want(fold("\u201cx\u201d \u2013 \ufb01") === '"x" - fi' && fold("\u00b2") === "\u00b2", "folding");
+r = compare("Change of 5% in the arm", "Change of \u2212 5% in the arm");
+want(r.outcome === "differs" && r.differences[0].figures, "a minus standing alone before a figure is not named as touching it");
+want(compare("Aims\nTo test the dose\nTo test the route", "Aims\n- To test the dose\n\u2013 To test the route").outcome === "same", "the dashes of a list count as words");
+want(compare("Change\n5 points", "Change\n- 5 points").outcome === "differs", "a dash before a figure at the start of a line is taken for a list's");
+for (const amount of ["EUR 5 m", "x5", "US$ 5", "about EUR 5", "\u20ac5", "(5)", ".5"]) {
+  r = compare(`Loss\n${amount}`, `Loss\n- ${amount}`);
+  want(r.outcome === "differs" && (amount.startsWith("about") || r.differences[0].figures), `a minus before "${amount}" at the start of a line is lost`);
+}
+want(compare("Loss\nEUR\n5 m", "Loss\n- EUR\n5 m").outcome === "differs", "a minus is lost when its figure is on the next line");
 want(csv([["=1+1", 'a"b', " @x", 5]]) === "\ufeff\"'=1+1\",\"a\"\"b\",\"' @x\",\"5\"\r\n", "a cell can start a formula");
 
 // Random edits: the equal words are equal, every word is counted once, and the shape of an edit cannot hide it.

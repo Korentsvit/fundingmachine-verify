@@ -9,9 +9,9 @@ verification result is a convenience on top of it.
 
 | What | Command |
 | --- | --- |
-| A Provenance Ledger certificate (`ledger-certificate/v0`, `v0.1` or `v0.2`), JSON or PDF form: all seven steps of the Ledger's `docs/CERTIFICATE.md` (the eddsa-jcs-2022 proof, the scope statement, the exported file, the signed hourly root, the sign event's inclusion, the anchor, and with the events the chain and the authorship map); for v0.1 and v0.2, the signature's meaning and the printed name's keyed hash; for v0.2, ruling 17's two sentences, word for word | `fm-verify certificate` |
+| A Provenance Ledger certificate (`ledger-certificate/v0` to `v0.3`), JSON or PDF form: all seven steps of the Ledger's `docs/CERTIFICATE.md` (the eddsa-jcs-2022 proof, the scope statement, the exported file, the signed hourly root, the sign event's inclusion, the anchor, and with the events the chain and the authorship map); for v0.1 and v0.2, the signature's meaning and the printed name's keyed hash; from v0.2, ruling 17's two sentences, word for word; for v0.3, how a replaced signing key handed over to the issuer's | `fm-verify certificate` |
 | A Provenance Ledger record certificate (`record-certificate/v0` or `v0.1`), JSON with its signature or PDF: the signature over the RFC 8785 bytes, the scope statement, the head's inclusion in the sealed hour, the hour's signed root record, its inclusion in the anchored root, each RFC 3161 token, the OpenTimestamps steps to the Bitcoin block, the block header, and the block at that height from a source of your own; with the events, the record's own statements; with the public submission index, the certificate's entry there; for v0.1, ruling 17's two sentences, word for word | `fm-verify record-certificate` |
-| A document's event chain (`ledger-event/v0`, and its proposed addition v0.1): every chain rule in the contract's order, with its failure codes; with a disclosed document key and text, every keyed hash replayed | `fm-verify chain` |
+| A document's event chain (`ledger-event/v0`, and its additions v0.1 and v0.2): every chain rule in the contract's order, with its failure codes; with a disclosed document key and text, every keyed hash replayed | `fm-verify chain` |
 | A tenant's hourly root records (`ledger-root/v0`) as a chain of their own: a dropped, swapped or altered hour shows | `fm-verify roots` |
 | When the ledger accepted an event (`ledger-acceptance/v0`): the hour's acceptance record signed by the tenant key, the event's time as its leaf and inside its hour, the hour's root record, the record under the anchored root, that root's RFC 3161 tokens and OpenTimestamps proof, and no token stamped before the time | `fm-verify acceptance` |
 | A Provenance Ledger anchor (`docs/ANCHORING.md`): descriptor leaves, `root.preimage`, its OpenTimestamps proof and RFC 3161 tokens, and a checkout compared; or a batch in this verifier's own format | `fm-verify anchors` |
@@ -225,7 +225,8 @@ FundingMachine's private repositories is in them.
   `capture.resync`, valid; the resync not first in its session; a resync
   emptying the document; an event naming a version this verifier does not
   read (indeterminate); and the chain's journal, valid and with the signer's
-  name changed.
+  name changed. Under v0.2: changes after a signature with their reasons,
+  valid, and each way a reason can be missing or wrong.
 * `roots/*`: hourly root records: valid, an hour dropped, two swapped, one
   altered, another key, a later stretch alone.
 * `ledger-anchors/*`: anchors in the Ledger's layout (`anchor-manifest/v0`)

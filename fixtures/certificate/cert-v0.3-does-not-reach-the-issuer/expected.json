@@ -1,0 +1,19 @@
+{
+ "network": "regtest",
+ "headers_chain": [
+  {
+   "path": "../../bitcoin/regtest/certificate-headers-0-5.bin",
+   "start": 0
+  }
+ ],
+ "roots": [
+  "../../rfc3161/pki/root.pem"
+ ],
+ "description": "The handover leads to another key than the issuer's",
+ "outcome": "invalid",
+ "failing": [
+  "certificate.root_record"
+ ],
+ "since": "0.6.0",
+ "file": "exported.txt"
+}

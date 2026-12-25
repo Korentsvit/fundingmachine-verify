@@ -1,0 +1,7 @@
+{
+ "description": "The journal of the v0.2 chain, the explanation of a change with it",
+ "outcome": "valid",
+ "since": "0.6.0",
+ "disclosure": "disclosure.json",
+ "failing": []
+}

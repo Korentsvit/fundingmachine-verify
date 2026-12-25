@@ -36,7 +36,7 @@ directly.
 `fm-verify conformance-case KIND CASE_DIR` is the reference for this
 contract: this verifier, one case at a time, printing its verdict as JSON.
 Run as an outside program, it conforms on every case with `--check-ids`; a
-command answering `valid` to everything conforms on 64 of the 285 cases.
+command answering `valid` to everything conforms on 71 of the 312 cases.
 
 ## Layout
 
@@ -90,7 +90,7 @@ Check ids are this verifier's; another implementation is asked to match
 
 ## What the cases cover
 
-285 cases, on 25 December 2026:
+312 cases, on 25 December 2026:
 
 * OpenTimestamps (12): a real mainnet proof (sparse headers, a header chain,
   no headers, the wrong file, a forged header) and regtest proofs (valid,
@@ -115,7 +115,7 @@ Check ids are this verifier's; another implementation is asked to match
   contract; proofs over another root; sets with `index.jsonl` (valid, a
   broken link, an anchor not listed); and the anchors naming one content
   hash (`prove_sha256`: the earliest that holds, a later one only, none).
-* Certificates (47, `ledger-certificate/v0`, v0.1 and v0.2), over `ledger-event/v0`
+* Certificates (61, `ledger-certificate/v0` to v0.3), over `ledger-event/v0`
   and v0.1 chains: valid, anchored or not (and issued before its hour has a
   root), with and without the chain; in PDF form (classic, compressed,
   updated, no attachment, two attachments); changed after signing; another
@@ -133,8 +133,14 @@ Check ids are this verifier's; another implementation is asked to match
   fit (valid, and no origin given); one origin altered; a map the issuer
   signed that contradicts itself; and the map and the text carried in the PDF.
   And a document signed again later: the certificate is still about its own
-  sign event.
-* Record certificates (27, `record-certificate/v0` and v0.1): valid, in JSON with its
+  sign event. For v0.3, a replaced signing key: one handover and two, the
+  first key reported leaked afterwards, and before the hour was anchored; and
+  the handover missing, without a
+  root, signed by the new key, another tenant's, inside the hour, after the
+  certificate, at the moment of a leak, not reaching the issuer, starting
+  from another key, or not needed at all; and a v0.2 certificate that would
+  need one.
+* Record certificates (34, `record-certificate/v0` to v0.2): valid, in JSON with its
   signature and in PDF form, with and without the events; no Bitcoin source
   of the reader's own (indeterminate); changed after signing; not in RFC 8785
   form; signed by another key; the scope statement altered; the head's steps
@@ -147,14 +153,20 @@ Check ids are this verifier's; another implementation is asked to match
   ruling 17's two sentences: word for word, the eIDAS statement altered, the
   signature's meaning missing, and a v0 certificate carrying them; and a
   v0.1 certificate's entry in `submission-index/v0.1`. The unknown version
-  is `record-certificate/v9`, since v0.1 now exists.
-* Event chains (32, `ledger-event/v0` and v0.1): valid, tampered, back-dated
+  is `record-certificate/v9`, since v0.1 now exists. For v0.2, one handover
+  of the signing key (with its entry in `submission-index/v0.2`) and two; the
+  handover missing, signed by the new key, by a leaked key, or inside the
+  hour; and a v0.1 certificate carrying one.
+* Event chains (38, `ledger-event/v0`, v0.1 and v0.2): valid, tampered, back-dated
   (one event, and the whole chain consistently, which the chain alone cannot
   detect), re-ordered (plainly, and re-signed), dropped, after close, wrong
   key, text in a payload, no events at all; a `capture.resync` (valid, not
   first, emptying the document); a version this verifier does not read
   (indeterminate); and disclosures (valid, one word changed, the wrong key,
   one event given twice, text no hash covers, the signer's name changed);
+  for v0.2, changes after a signature that say why (valid; no reason given;
+  a reason in words; a reason in a v0.1 event; the explanation disclosed,
+  rightly and changed);
   and nine rule pairs, `pair-FIRST-over-SECOND` (below).
 * The Provenance Ledger suite's rule pairs (88, `chain/ledger-pair/*`), its
   own fixture files, run as chain cases (below).

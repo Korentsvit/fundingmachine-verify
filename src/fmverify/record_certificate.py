@@ -1,4 +1,4 @@
-"""Provenance Ledger record certificates (``record-certificate/v0`` and ``v0.1``).
+"""Provenance Ledger record certificates (``record-certificate/v0``, ``v0.1`` and ``v0.2``).
 
 Taken from the Ledger's ``docs/RECORD_CERTIFICATE.md`` and its JSON Schema
 (``schemas/record-certificate-v0.schema.json``), published on 17 October 2026.
@@ -24,9 +24,15 @@ shell commands (``procedure``, ``verify.sh``) are not run here.
 ``record-certificate/v0.1`` (docs/RECORD_CERTIFICATE.md, Version 0.1, read from
 the Ledger's pull request 128 on 1 November 2026) adds two members fixed to
 ruling 17 of 31 October 2026, ``signature_meaning`` and ``eidas_statement``,
-checked word for word as ``record_certificate.signature_statement``. The public
-submission index of either version (``submission-index/v0`` and ``v0.1``) is
-read.
+checked word for word as ``record_certificate.signature_statement``.
+
+``record-certificate/v0.2`` (Version 0.2, read from the Ledger's pull request
+162 on 25 December 2026) is v0.1 for a tenant whose signing key was replaced
+after the hour was sealed: ``key_handover`` leads from the key that signed the
+hour's root record to the issuer's (key_handover.py), and step 3 follows it.
+
+The public submission index of any version (``submission-index/v0``, ``v0.1``
+and ``v0.2``) is read.
 """
 
 from __future__ import annotations
@@ -40,15 +46,16 @@ from typing import Any, Sequence
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from . import jcs, ots, rfc3161
+from . import jcs, key_handover, ots, rfc3161
 from .bitcoin import MAINNET, HeaderError, HeaderSource, Network, check_pow, lookup_header, parse_header
 from .hashes import sha256
 from .verdict import Check, Outcome, Status, Verdict, guarded, make_verdict
 
 CONTRACT = "record-certificate/v0"
 CONTRACT_V01 = "record-certificate/v0.1"
-CONTRACTS = (CONTRACT, CONTRACT_V01)
-INDEX_CONTRACTS = ("submission-index/v0", "submission-index/v0.1")
+CONTRACT_V02 = "record-certificate/v0.2"
+CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02)
+INDEX_CONTRACTS = ("submission-index/v0", "submission-index/v0.1", "submission-index/v0.2")
 # Ruling 17 of 31 October 2026, word for word in v0.1 (docs/RECORD_CERTIFICATE.md, Version 0.1).
 SIGNATURE_MEANING = "the signer confirms this record existed at this time."
 EIDAS_STATEMENT = "This certificate is integrity evidence, not a qualified electronic signature under eIDAS."
@@ -67,7 +74,7 @@ B64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
 STEP_HEX = re.compile(r"(?:[0-9a-f]{2})*")
 
 # The fields of record-certificate/v0, as its schema lists them: every one required, no other allowed. v0.1 adds two at
-# the top (STATEMENT_FIELDS).
+# the top (STATEMENT_FIELDS), and v0.2 key_handover besides.
 FIELDS = {
     "": {"contract", "certificate_id", "issued_at", "scope_statement", "issuer", "record", "hour", "anchor", "procedure"},
     "issuer": {"name", "public_key", "key_id"},
@@ -97,13 +104,13 @@ def _events(n: object) -> str:
 
 
 def shape_problems(c: Any) -> list[str]:
-    """Where the certificate departs from the schema of its version, record-certificate/v0 or v0.1."""
+    """Where the certificate departs from the schema of its version, record-certificate/v0, v0.1 or v0.2."""
     if not isinstance(c, dict):
         return ["the certificate is not a JSON object"]
     problems = []
     for path, want in FIELDS.items():
-        if path == "" and c.get("contract") == CONTRACT_V01:
-            want = want | STATEMENT_FIELDS
+        if path == "" and c.get("contract") in (CONTRACT_V01, CONTRACT_V02):
+            want = want | STATEMENT_FIELDS | ({"key_handover"} if c["contract"] == CONTRACT_V02 else set())
         try:
             obj = _at(c, path)
         except (KeyError, TypeError):
@@ -257,6 +264,14 @@ def _same_instant(a: str, b: str) -> bool:
         return False
 
 
+def _signed(public: bytes, signature: bytes, message: bytes) -> bool:
+    try:
+        Ed25519PublicKey.from_public_bytes(public).verify(signature, message)
+        return True
+    except (InvalidSignature, ValueError):
+        return False
+
+
 def read_files(data: bytes, signature: bytes | None) -> tuple[bytes, bytes | None, str]:
     """certificate.json and certificate.sig from the bytes given: the JSON with its signature, or the PDF form with
     both attached."""
@@ -272,8 +287,8 @@ INDEX_FIELDS = {"record_id", "tenant", "certificate_id", "certificate_sha256", "
 
 
 def read_index(data: bytes) -> list:
-    """The entries of the public submission index: the JSON GET /api/submission-index answers (submission-index/v0 or
-    v0.1), or certificates/index.jsonl, one entry per line."""
+    """The entries of the public submission index: the JSON GET /api/submission-index answers (submission-index/v0,
+    v0.1 or v0.2), or certificates/index.jsonl, one entry per line."""
     text = data.decode("utf-8")
     try:
         doc = jcs.loads(text)
@@ -395,26 +410,13 @@ def verify(
             checks.append(Check("record_certificate.signature", Status.FAIL,
                                 "certificate.sig does not verify over certificate.json under the issuer's key"))
 
-    # The tenant pseudonym: the contract derives it from the key id of the tenant's first signing key, so it matches
-    # this key unless the tenant has since rotated (the Ledger's docs/RECORD_CERTIFICATE.md, src/certificate/record.ts).
-    derived = "tp-" + sha256(("tenant-pseudonym/v0:" + i["key_id"]).encode()).hex()[:32]
-    if r["tenant"] == derived:
-        checks.append(Check("record_certificate.pseudonym", Status.PASS,
-                            f"the tenant pseudonym {r['tenant']} is the one the contract derives from the issuer's key id: the "
-                            "certificate names the tenant whose first signing key this is", required=False))
-    else:
-        checks.append(Check("record_certificate.pseudonym", Status.INFO,
-                            f"the tenant pseudonym {r['tenant']} is not derived from the issuer's key id ({derived} would be)",
-                            reasons=["the contract derives it from the tenant's first signing key: this key is a later one, or "
-                                     "the pseudonym names another tenant"], required=False))
-
     # The scope statement, word for word.
     ok = c["scope_statement"] == SCOPE_STATEMENT
     checks.append(Check("record_certificate.scope_statement", Status.PASS if ok else Status.FAIL,
                         f"as the certificate states it: {SCOPE_STATEMENT}" if ok else
                         "the scope statement is not the sentence the contract requires, word for word",
                         reasons=[] if ok else [f"it says: {c['scope_statement']}"]))
-    if contract == CONTRACT_V01:
+    if contract in (CONTRACT_V01, CONTRACT_V02):
         # Ruling 17's two sentences, word for word (docs/RECORD_CERTIFICATE.md, Version 0.1).
         wrong = [f"{name}: expected {want!r}, found {c[name]!r}"
                  for name, want in (("signature_meaning", SIGNATURE_MEANING), ("eidas_statement", EIDAS_STATEMENT)) if c[name] != want]
@@ -437,6 +439,7 @@ def verify(
 
     # 3. The hour's signed root record.
     reasons = []
+    handed: key_handover.Handover | None = None
     try:
         rec_bytes = _b64(h["root_record_b64"])
         rec = jcs.loads(rec_bytes.decode("utf-8"))
@@ -451,23 +454,49 @@ def verify(
         if not isinstance(rec, dict) or set(rec) != ROOT_FIELDS or rec.get("contract") != "ledger-root/v0":
             reasons.append("it is not a ledger-root/v0 record")
         else:
-            for key, want in (("root", h["root"]), ("size", h["size"]), ("window", h["window"]), ("key_id", i["key_id"])):
+            signer, whose = pub, "the issuer's key"
+            if contract == CONTRACT_V02:
+                handed = key_handover.follow(c["key_handover"], rec, pub, c["issued_at"], _signed)
+                signer, whose = handed.root_key or pub, "the key the handover names for it"
+                if handed.problem:
+                    reasons.append(handed.problem)
+            for key, want in (("root", h["root"]), ("size", h["size"]), ("window", h["window"]),
+                              *([] if handed else [("key_id", i["key_id"])])):
                 if rec[key] != want:
                     reasons.append(f"its {key} is {rec[key]!r}, the certificate states {want!r}")
             try:
                 from .base58 import b64url_decode
 
                 unsigned = {k: v for k, v in rec.items() if k != "sig"}
-                Ed25519PublicKey.from_public_bytes(pub).verify(
+                Ed25519PublicKey.from_public_bytes(signer).verify(
                     b64url_decode(rec["sig"]), ("ledger-root/v0:" + sha256(jcs.dumps(unsigned)).hex()).encode())
             except (InvalidSignature, ValueError):
-                reasons.append("its signature does not verify under the issuer's key")
+                reasons.append(f"its signature does not verify under {whose}")
     if reasons:
         checks.append(Check("record_certificate.root_record", Status.FAIL, "the hour's root record does not hold", reasons=reasons))
     else:
+        by = f"an earlier key of the issuer ({handed.keys[0]['did']})" if handed else "the issuer's key"
         checks.append(Check("record_certificate.root_record", Status.PASS,
-                            f"the issuer's key signed the hour's root record (ledger-root/v0, hour "
+                            f"{by} signed the hour's root record (ledger-root/v0, hour "
                             f"{h['window']['start']}): root {h['root']}, {_events(h['size'])}, SHA-256 {h['root_record_sha256']}"))
+        if handed:
+            checks.append(key_handover.note(handed, "record_certificate.key_handover"))
+
+    # The tenant pseudonym: the contract derives it from the key id of the tenant's first signing key, so it matches a key
+    # named here unless the tenant's first key is an earlier one still (the Ledger's docs/RECORD_CERTIFICATE.md,
+    # src/certificate/record.ts).
+    ids = [k["key_id"] for k in handed.keys] if handed and not reasons else []
+    derived = {"tp-" + sha256(("tenant-pseudonym/v0:" + k).encode()).hex()[:32]: k for k in (*ids, i["key_id"])}
+    if r["tenant"] in derived:
+        whose = "the issuer's key id" if derived[r["tenant"]] == i["key_id"] else f"the key id of an earlier key in the handover, {derived[r['tenant']]}"
+        checks.append(Check("record_certificate.pseudonym", Status.PASS,
+                            f"the tenant pseudonym {r['tenant']} is the one the contract derives from {whose}: the "
+                            "certificate names the tenant whose first signing key this is", required=False))
+    else:
+        checks.append(Check("record_certificate.pseudonym", Status.INFO,
+                            f"the tenant pseudonym {r['tenant']} is not derived from the issuer's key id ({[*derived][-1]} would be)",
+                            reasons=["the contract derives it from the tenant's first signing key: this key is a later one, or "
+                                     "the pseudonym names another tenant"], required=False))
 
     # 4. The root record in the anchored root.
     problem = inclusion_problem(a["record_to_anchor"], a["leaf_index"], a["size"])
@@ -620,7 +649,8 @@ def verify(
         Outcome.VALID: (f"The issuer (key id {i['key_id']}) signed this record certificate for record {r['record_id']} "
                         f"({_events(r['events'])}, head at seq {r['head']['seq']}). The head is in the tenant's sealed hour "
                         f"{h['window']['start']} (root {h['root']}), whose signed root record is in the anchored root {a['root']}. "
-                        f"RFC 3161 tokens put that root at: {toks}. The anchored root existed no later than Bitcoin block "
+                        + (f"That record was signed with an earlier key that handed over to the issuer's. {key_handover.RELIANCE} " if handed else "")
+                        + f"RFC 3161 tokens put that root at: {toks}. The anchored root existed no later than Bitcoin block "
                         f"{b['height']} ({b['block_hash']}), whose header gives the time {b['time']}."),
         Outcome.INVALID: "The record certificate does not hold: see the failing checks.",
         Outcome.INDETERMINATE: "Every check that ran holds, but not every one could run: see the checks not run.",

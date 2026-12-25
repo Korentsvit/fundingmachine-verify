@@ -62,7 +62,14 @@ fundingmachine-ledger, and read by this verifier from those documents:
   sentences, `signature_meaning` and `eidas_statement`, checked word for word
   by `certificate.signature_statement`, which also fails a v0 or v0.1
   certificate carrying them; its signed block carries the meaning and the
-  name hash together or not at all.
+  name hash together or not at all. Its addition v0.3 (Version 0.3, read from
+  the Ledger's pull request 162 on 25 December 2026) is v0.2 for a tenant whose
+  signing key was replaced after the hour was sealed: `key_handover` holds the
+  key that signed the root and the signed `ledger-key-event/v0` statements that
+  lead from it to the issuer's key (`docs/KEYS.md`, Rotating a tenant key).
+  `certificate.root_record` follows them, and `certificate.key_handover` names
+  the earlier keys. The time in a statement is its signer's own word, so
+  whether an earlier key was in other hands is for the ledger to say.
 * `authorship-map/v0` (`docs/AUTHORSHIP_MAP.md`), beside a certificate:
   `--authorship FILE`, or `authorship.json` in the certificate's PDF. Its
   SHA-256 in RFC 8785 form must be the certificate's `map_sha256`
@@ -75,13 +82,19 @@ fundingmachine-ledger, and read by this verifier from those documents:
   Version 0.1, from the same pull request): `fm-verify record-certificate`.
   v0.1 carries the same two sentences, checked by
   `record_certificate.signature_statement`; the public submission index is
-  read as `submission-index/v0` or v0.1.
+  read as `submission-index/v0`, v0.1 or v0.2. Its addition v0.2 (Version 0.2,
+  25 December 2026) carries the same `key_handover`, followed by
+  `record_certificate.root_record`.
 * `ledger-event/v0` (`docs/EVENT_CONTRACT.md`): `fm-verify chain`, every chain
   rule in the contract's order with its code. Its addition `ledger-event/v0.1`
   (proposed 16 October 2026 on the Ledger's branch, not yet on its main) is
   read too: `capture.resync` with `resync_not_first` and `document_empty`, a
   paste of `unknown` source, a `sign` with `meaning` and `signer_name_hash`,
-  and the reserved actor `person:unattributed`, which never signs. A chain
+  and the reserved actor `person:unattributed`, which never signs. Its
+  addition `ledger-event/v0.2` (Version 0.2, on the Ledger's main since
+  25 December 2026, `4571580c`) adds `change_reason`, a code and the keyed hash
+  of an explanation: a v0.2 event that changes the text or its evidence after
+  a `sign` event must carry one (`change_reason_missing`). A chain
   may mix versions; each event is checked against its own. An event naming
   another version stops the check, indeterminate. With `--disclosure`, the
   journal's resync texts, quotations, declaration and signer's name are
