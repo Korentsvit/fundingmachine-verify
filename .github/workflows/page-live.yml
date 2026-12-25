@@ -28,7 +28,7 @@ jobs:
           npm install --silent playwright-core@1.56.1
           cp "$GITHUB_WORKSPACE/tools/pyodide/page/live.mjs" "$GITHUB_WORKSPACE/tools/pyodide/page/docx.mjs" .
           node live.mjs https://verify.fundingmachine.ai "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/verdicts/certificates/2026-12-25T0302Z" \
-            "$GITHUB_WORKSPACE/fixtures/certificate/authorship-map-in-pdf/certificate.pdf"
+            "$GITHUB_WORKSPACE/fixtures/certificate/authorship-map-in-pdf/certificate.pdf" "$GITHUB_WORKSPACE/fixtures/certificate/cert-v0.3-not-anchored-yet"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1, node24
         if: always()
         with:
