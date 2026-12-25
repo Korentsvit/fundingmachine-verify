@@ -396,3 +396,8 @@ def extract(data: bytes, name: str = "certificate.json") -> bytes:
     if len(set(files)) > 1:
         raise PdfError(f"the PDF holds {len(set(files))} different embedded files named {name}; a verifier must not choose")
     return files[0]
+
+
+def holds(data: bytes, name: str) -> bool:
+    """Whether the PDF names an embedded file ``name`` at all; ``extract`` then says whether it can be taken."""
+    return any(fname == name for fname, _ in Document(data).embedded_files(only=name))

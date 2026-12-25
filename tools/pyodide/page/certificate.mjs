@@ -107,6 +107,57 @@ await run("a certificate with no root yet: valid, and plain that nothing outside
   r = await check(page);
   want(r.v.outcome === "invalid" && r.steps[0] === "fails", `another document: ${r.v.outcome || r.v.error}, steps ${r.steps.join(" ")}`);
 });
+const map_case = (...p) => fixture("certificate", "authorship-map-valid", ...p);
+await run("the authorship map: every part of the text marked, on a build that reads it", async ({ page, want }) => {
+  await ready(page);
+  const reads = await page.locator("#drop-authorship").isVisible();
+  await page.setInputFiles("#certificate", map_case("certificate.json"));
+  await page.setInputFiles("#document", map_case("exported.txt"));
+  await page.setInputFiles("#authorship", map_case("authorship.json"));
+  let r = await check(page);
+  if (!reads) { // the pinned release is older: the page must say that the map was not checked, and mark nothing
+    want((await page.textContent("#log")).includes("was not checked"), "an older verifier, and the page does not say the map was not checked");
+    want(await page.locator("#result .words").count() === 0, "an older verifier, and the text is marked");
+    return;
+  }
+  want(r.v.outcome === "valid" && r.steps[7] === "holds", `outcome ${r.v.outcome || r.v.error}, steps ${r.steps.join(" ")}`);
+  const amap = JSON.parse(readFileSync(map_case("authorship.json"), "utf8"));
+  const shown = await page.evaluate(() => ({ lines: [...document.querySelectorAll("#result .words p")].map((p) => p.textContent),
+    parts: [...document.querySelectorAll("#result .words mark")].map((m) => [m.className, [...m.textContent].length]),
+    wide: document.documentElement.scrollWidth }));
+  want(JSON.stringify(shown.parts) === JSON.stringify(amap.statements.flatMap((x) => x.runs.map((q) => [q.origin, q.length]))), "the marks are not the map's runs");
+  want(shown.lines.join("\n") === readFileSync(map_case("exported.txt"), "utf8"), "the marked text is not the document");
+  want(shown.wide <= 390, `the page is ${shown.wide} pixels wide`);
+  await page.setInputFiles("#authorship", fixture("certificate", "authorship-map-altered", "authorship.json"));
+  r = await check(page);
+  want(r.v.outcome === "invalid" && r.steps[7] === "fails", `an altered map: ${r.v.outcome}, steps ${r.steps.join(" ")}`);
+  want(await page.locator("#result .words").count() === 0, "an altered map, and the text is marked");
+}, { viewport: { width: 390, height: 844 } });
+await run("four files in one drop: each taken for what it is", async ({ page, want }) => {
+  await ready(page);
+  const drop = [["application.txt", "exported.txt"], ["authorship.json", "authorship.json"], ["certificate.json", "certificate.json"]]
+    .map(([name, from]) => [name, readFileSync(map_case(from), "utf8")]);
+  await page.evaluate((files) => {
+    const d = new DataTransfer();
+    for (const [name, text] of files) d.items.add(new File([text], name));
+    document.getElementById("drop-certificate").dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
+  }, [...drop, ["events.json", JSON.stringify({ events: [] })]]);
+  for (const [role, name] of [["document", "application.txt"], ["authorship", "authorship.json"], ["certificate", "certificate.json"], ["events", "events.json"]]) {
+    await page.waitForFunction(([r, n]) => document.getElementById(`given-${r}`).textContent.startsWith(n), [role, name], { timeout: 5000 });
+  }
+  // The PDF that carries the certificate, the map and the text: one file, the same marks.
+  await page.click("#clear");
+  await page.evaluate((pdf) => {
+    const d = new DataTransfer();
+    d.items.add(new File([new Uint8Array(pdf)], "statement.pdf"));
+    document.getElementById("drop-certificate").dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
+  }, [...readFileSync(fixture("certificate", "authorship-map-in-pdf", "certificate.pdf"))]);
+  await page.waitForFunction(() => document.getElementById("given-certificate").textContent.startsWith("statement.pdf"), null, { timeout: 5000 });
+  const r = await check(page);
+  want(r.v.outcome === "valid", `the PDF: ${r.v.outcome || r.v.error}`);
+  if (await page.locator("#drop-authorship").isVisible()) want(await page.locator("#result .words mark").count() > 1, "the map in the PDF marks nothing");
+  if (await page.locator("#drop-authorship").isVisible()) want(/printed pages were not compared/.test(await page.locator("#result .steps").textContent()), "the page does not say what the PDF's text is");
+});
 await run("a file that is no certificate: invalid or could not check, never valid", async ({ page, want }) => {
   await ready(page);
   await page.setInputFiles("#certificate", file("letter.pdf", Buffer.from("%PDF-1.4 a letter")));
@@ -201,6 +252,7 @@ function request(kind, dir, exp) {
     req.certificate_file = b64(at(name));
     if (kind === "record-certificate" && name.endsWith(".json") && existsSync(at("certificate.sig"))) req.signature = b64(at("certificate.sig"));
     if (exp.events) req.events = events(at(exp.events));
+    if (exp.authorship) req.authorship_file = b64(at(exp.authorship));
     if (exp.index) req.index = JSON.parse(readFileSync(at(exp.index), "utf8"));
   }
   if (kind === "chain") {
@@ -215,11 +267,13 @@ function request(kind, dir, exp) {
   watch(page, problems);
   await page.goto(`${origin}/`);
   await ready(page);
+  const reads = await page.locator("#drop-authorship").isVisible(); // a pinned release from before v0.5.0 reads no map
   let n = 0;
   for (const kind of ["certificate", "record-certificate", "ots", "rfc3161", "chain"]) for (const c of readdirSync(fixture(kind)).sort()) {
     const dir = fixture(kind, c);
     if (!existsSync(join(dir, "expected.json"))) continue;
     const exp = JSON.parse(readFileSync(join(dir, "expected.json"), "utf8"));
+    if (exp.authorship && !reads) continue;
     const v = await page.evaluate((r) => window.verifyJson(r), request(kind, dir, exp));
     const failing = (v.checks || []).filter((x) => x.status === "fail").map((x) => x.id);
     if (v.outcome !== exp.outcome) problems.push(`${kind}/${c}: ${v.outcome || v.error}, expected ${exp.outcome}`);

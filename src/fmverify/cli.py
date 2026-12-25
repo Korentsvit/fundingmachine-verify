@@ -195,6 +195,7 @@ def cmd_certificate(args: argparse.Namespace) -> Verdict:
         _read(args.certificate),
         events=events,
         exported_file=_read(args.file) if args.file else None,
+        authorship_file=_read(args.authorship) if args.authorship else None,
         header_sources=header_sources(args),
         network=NETWORKS[args.network],
         roots=_certs(args.roots, "--roots"),
@@ -456,6 +457,8 @@ def build_parser() -> argparse.ArgumentParser:
     ce.add_argument("certificate", help="the certificate: its JSON, or the PDF that carries it as certificate.json")
     ce.add_argument("--file", help="the exported document the certificate covers")
     ce.add_argument("--events", help="the document's event chain (ledger-event/v0 events, a JSON array or {\"events\": [...]}), for step 7")
+    ce.add_argument("--authorship", metavar="FILE", help="the document's full authorship map (authorship-map/v0), checked against the "
+                                                         "certificate and laid over a text/plain document given with --file")
     _header_options(ce)
     ce.add_argument("--roots", action="append", metavar="PEM", help="certificates you trust as time-stamping roots (repeatable)")
     ce.add_argument("--chain", action="append", metavar="PEM", help="intermediate or signer certificates not in the tokens (repeatable)")

@@ -63,6 +63,14 @@ fundingmachine-ledger, and read by this verifier from those documents:
   by `certificate.signature_statement`, which also fails a v0 or v0.1
   certificate carrying them; its signed block carries the meaning and the
   name hash together or not at all.
+* `authorship-map/v0` (`docs/AUTHORSHIP_MAP.md`), beside a certificate:
+  `--authorship FILE`, or `authorship.json` in the certificate's PDF. Its
+  SHA-256 in RFC 8785 form must be the certificate's `map_sha256`
+  (`certificate.authorship_file`). Its parts are laid over the certified text
+  by that document's rule for text/plain exports
+  (`certificate.authorship_text`): only for a certificate whose sessions all
+  name `capture-writer`, `capture-word` or `capture-gdocs`. Where they do not
+  fit, no origin is given for any of the text, and the certificate stands.
 * `record-certificate/v0` and its addition v0.1 (`docs/RECORD_CERTIFICATE.md`,
   Version 0.1, from the same pull request): `fm-verify record-certificate`.
   v0.1 carries the same two sentences, checked by

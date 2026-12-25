@@ -970,8 +970,11 @@ def build_certificates(writer, prefix: str = "", headers_name: str = "certificat
         d = out / name
         d.mkdir()
         (d / "certificate.pdf").write_bytes(data)
-        (d / "exported.txt").write_bytes(exported)
         exp = {**common, "certificate": "certificate.pdf", "file": "exported.txt", **expected}
+        if exp["file"] is None:
+            del exp["file"]
+        else:
+            (d / "exported.txt").write_bytes(exported)
         (d / "expected.json").write_text(json.dumps(exp, indent=1) + "\n", encoding="utf-8")
 
     good_json = (json.dumps(issue(subject), indent=1) + "\n").encode()
@@ -992,6 +995,43 @@ def build_certificates(writer, prefix: str = "", headers_name: str = "certificat
               "outcome": "invalid", "failing": ["certificate.pdf"]})
     pdf_case("pdf-no-attachment", pdf_fixtures.classic(good_json, []),
              {"description": "A PDF carrying no certificate.json", "outcome": "invalid", "failing": ["certificate.pdf"]})
+
+    if not prefix:
+        # The full map as a file beside the certificate. The chain's own statements have no text here, so the certified
+        # document is written to their lengths, one line feed between two statements, and one inside the first (a line
+        # break in a paragraph), as the Ledger's rule for text/plain exports has it for the capture clients.
+        laid = "\n".join(("The words of a statement,\nwith a break. " * (s["length"] // 40 + 1))[: s["length"]] for s in amap["statements"]).encode()
+        by_writer = copy.deepcopy(subject["chain"])
+        for session in by_writer["sessions"]:
+            session["client"] = {**session["client"], "name": "capture-writer"}
+        in_text = {"ledger_root": None, "chain": by_writer, "document__exported_sha256": sha256(laid).hex(), "document__byte_length": len(laid), "document__media_type": "text/plain"}
+
+        def map_case(name: str, cred: dict, given: dict, expected: dict, file_bytes: bytes = laid) -> None:
+            case(name, cred, {**expected, "authorship": "authorship.json"}, file_bytes)
+            (out / name / "authorship.json").write_text(json.dumps(given, indent=1) + "\n", encoding="utf-8")
+
+        map_case("authorship-map-valid", issue(variant(**in_text)), amap,
+                 {"description": "The full authorship map given with the text document it describes: the map is the certified one, and its "
+                                 "lengths fit the text", "outcome": "valid"})
+        cert_json = (json.dumps(issue(variant(**in_text)), indent=1) + "\n").encode()
+        pdf_case("authorship-map-in-pdf", pdf_fixtures.classic(cert_json, [("certificate.json", cert_json),
+                                                                           ("authorship.json", (json.dumps(amap, indent=1) + "\n").encode()),
+                                                                           ("application.txt", laid)]),
+                 {"description": "A certificate PDF that carries the full authorship map and the text it covers beside certificate.json: one file gives every part",
+                  "file": None,
+                  "outcome": "valid"})
+        map_case("authorship-map-text-written-otherwise", issue(variant(chain=by_writer, ledger_root=None)), amap,
+                 {"description": "The full authorship map with a document its lengths do not fit, from a capture client: the map holds, the text is not marked, and the "
+                                 "certificate stays valid", "outcome": "valid"}, exported)
+        credited = copy.deepcopy(amap)
+        mine = next(r for s in credited["statements"] for r in s["runs"] if r["origin"] == "tool_generated")
+        mine["origin"] = "human_typed"
+        map_case("authorship-map-altered", issue(variant(**in_text)), credited,
+                 {"description": "The map given credits one of the tool's passages to the person: it is not the map the certificate covers",
+                  "outcome": "invalid", "failing": ["certificate.authorship_file"]})
+        map_case("authorship-map-contradicts-itself", issue(variant(**in_text, authorship__map_sha256=sha256(jcs.dumps(credited)).hex())), credited,
+                 {"description": "The issuer signed a map whose runs do not give its own totals", "outcome": "invalid",
+                  "failing": ["certificate.authorship_file"]})
 
     case("unknown-version", issue(variant(contract="ledger-certificate/v9")),
          {"description": "A contract version this verifier does not know: not verified", "outcome": "indeterminate"})

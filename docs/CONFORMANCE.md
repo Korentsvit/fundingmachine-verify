@@ -36,7 +36,7 @@ directly.
 `fm-verify conformance-case KIND CASE_DIR` is the reference for this
 contract: this verifier, one case at a time, printing its verdict as JSON.
 Run as an outside program, it conforms on every case with `--check-ids`; a
-command answering `valid` to everything conforms on 59 of the 277 cases.
+command answering `valid` to everything conforms on 62 of the 282 cases.
 
 ## Layout
 
@@ -50,7 +50,7 @@ fixtures/
   rfc3161/pki/, rfc3161/crl/ the test PKI's certificates and revocation lists
   anchors/<case>/            batch.json, root.ots, root.test-tsa.tsr, expected.json
   anchors/repo/, repo-changed/  the synthetic repository the batches list, as anchored and as later changed
-  certificate/<case>/        certificate.json, exported.txt, events.json where step 7 runs, expected.json
+  certificate/<case>/        certificate.json, exported.txt, events.json where step 7 runs, authorship.json where the map is given, expected.json
   record-certificate/<case>/ certificate.json and certificate.sig, or certificate.pdf ("certificate"), events.json and index.json where given, expected.json
   chain/<case>/              events.json ({"contract", "events"}), disclosure.json where the text is disclosed, expected.json
   roots/<case>/              roots.json ({"records"}), expected.json (with the tenant's did:key as "key")
@@ -76,6 +76,7 @@ fixtures/
 | `roots`, `chain`, `crls` | PEM files: trusted roots, extra certificates, revocation lists |
 | `repo_root`, `files` | for anchor batches: a checkout to compare, and files a reader holds (relative to `repo_root`) |
 | `events` | for certificates: the event chain file, for step 7 |
+| `authorship` | for certificates: the full authorship map given beside the certificate |
 | `index`, `code` | for chains: the position of the first bad event and the contract's failure code |
 | `disclosure` | for chains: a disclosure file (document key and inserted texts) to replay |
 | `repos` | for Ledger anchors: checkouts to compare, `{"OWNER/NAME": path}` |
@@ -88,7 +89,7 @@ Check ids are this verifier's; another implementation is asked to match
 
 ## What the cases cover
 
-277 cases, on 1 November 2026:
+282 cases, on 25 December 2026:
 
 * OpenTimestamps (12): a real mainnet proof (sparse headers, a header chain,
   no headers, the wrong file, a forged header) and regtest proofs (valid,
@@ -113,7 +114,7 @@ Check ids are this verifier's; another implementation is asked to match
   contract; proofs over another root; sets with `index.jsonl` (valid, a
   broken link, an anchor not listed); and the anchors naming one content
   hash (`prove_sha256`: the earliest that holds, a later one only, none).
-* Certificates (41, `ledger-certificate/v0`, v0.1 and v0.2), over `ledger-event/v0`
+* Certificates (46, `ledger-certificate/v0`, v0.1 and v0.2), over `ledger-event/v0`
   and v0.1 chains: valid, anchored or not (and issued before its hour has a
   root), with and without the chain; in PDF form (classic, compressed,
   updated, no attachment, two attachments); changed after signing; another
@@ -126,7 +127,10 @@ Check ids are this verifier's; another implementation is asked to match
   meaning; the signature's meaning altered; the eIDAS statement missing; a
   meaning without its name hash and a name hash without a meaning; a
   meaning stated or left out against the sign event; and a v0 and a v0.1
-  certificate carrying the sentences.
+  certificate carrying the sentences. The full authorship map given beside a
+  certificate: the certified one, laid over the text; a text its parts do not
+  fit (valid, and no origin given); one origin altered; a map the issuer
+  signed that contradicts itself; and the map and the text carried in the PDF.
 * Record certificates (25, `record-certificate/v0` and v0.1): valid, in JSON with its
   signature and in PDF form, with and without the events; no Bitcoin source
   of the reader's own (indeterminate); changed after signing; not in RFC 8785

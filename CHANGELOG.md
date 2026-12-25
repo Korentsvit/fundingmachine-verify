@@ -1,5 +1,25 @@
 # Change log
 
+## 0.5.0
+
+Proof of authorship: which parts of a document were typed, brought in,
+written by a tool or changed by one, checked against what the issuer signed.
+Every case of 0.4.1 keeps its expected verdict; five are added, 282 in all.
+
+* **The full authorship map** (`authorship-map/v0`) beside a certificate:
+  `fm-verify certificate --authorship FILE`, or `authorship_file` in the entry
+  point. Its hash must be the certificate's `map_sha256`, and its runs must
+  give its own figures and the certificate's (`certificate.authorship_file`).
+* **Where the parts sit in the text** (`certificate.authorship_text`), by the
+  Ledger's rule for the text/plain exports of its capture clients. Optional:
+  where the parts do not fit, no origin is given and the certificate stands.
+  The verdict gives positions and never the text.
+* **One PDF is enough:** a certificate PDF's attachments `authorship.json` and
+  `application.txt` are read, the text only when it is the certified document.
+  The verdict says that the printed pages were not compared.
+* **The certificate page** shows the text with every part marked, once it
+  pins this release.
+
 ## 0.4.1
 
 The first release with a public copy. After both keys, the release workflow

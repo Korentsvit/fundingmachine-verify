@@ -102,6 +102,29 @@ keyed hash in the chain can be replayed; the text is never printed:
 fm-verify chain events.json --disclosure journal.json
 ```
 
+### Which parts a tool wrote
+
+The certificate carries the authorship map's figures and its hash, not the
+map. If the holder gives you the full map (`authorship.json`), the verifier
+compares it with the hash the issuer signed, and, for a plain text document
+written with one of the Ledger's capture clients, says where each part starts
+and ends:
+
+```sh
+fm-verify certificate certificate.json --file application.txt --authorship authorship.json
+```
+
+A certificate PDF can carry both files as attachments named `authorship.json`
+and `application.txt`; then the PDF alone is enough. The PDF's printed pages
+are never compared with them. The page at verify.fundingmachine.ai shows the
+text with its parts marked, once it runs v0.5.0 or later.
+
+What this shows is where each part entered the writing environment: typed,
+brought in, written by a tool or changed by a tool. Text pasted from anywhere
+is "brought in", whoever or whatever wrote it. The map holds lengths, not
+words: its parts fit the text, and only a holder of the document key can show
+that these are the characters recorded.
+
 ## 6. When did a published file exist?
 
 FundingMachine anchors its standing rulings, decisions logs, every decisions
