@@ -508,7 +508,8 @@ Bitcoin block and the writing history.
   grouping changes no status and adds none. A check the grouping does not
   know is listed under "Other checks".
 * A link nobody checked says why in one sentence.
-* Beside every outcome that is not invalid, and again directly above a marked
+* Beside every outcome that is not invalid, where the issuer's signature was
+  checked (a version the verifier does not read stops before it), and again directly above a marked
   text, the page shows the issuer's key and says that anyone can make one and
   sign under any name, so the reader must compare it with the key the company
   or the Ledger gives them. The page keeps no list of keys.
@@ -661,7 +662,7 @@ The certificate page (section 12) therefore compares the two word by word.
    parts of one name is refused. Where Word can show other words than the file
    gives this page, the answer is "This page cannot tell" and the reason:
    alternate content that differs, text in elements that are not Word's, text
-   hidden by itself, by a style or in a field's code, a direction turned
+   crossed out or hidden by itself, by a style or in a field's code, a direction turned
    round, boxes and fields Word fills again (every field but links, contents,
    references and citations), a table row, a cell or a paragraph's end marked
    as deleted, and another document brought in. No list of such tricks is
@@ -670,7 +671,8 @@ The certificate page (section 12) therefore compares the two word by word.
 3. **What counts.** Words, digits and punctuation in their order, after
    Unicode normalisation form C. Line breaks, spacing, bullets, invisible
    characters, ligatures, and the forms of quotation marks and dashes do not
-   count. Capital letters, accents, superscripts and look-alike letters of
+   count, nor does a dash that opens a line before a letter, as in a list.
+   Capital letters, accents, superscripts and look-alike letters of
    other alphabets do. A word broken at a line's end is joined only into a
    word the certified text has, and its hyphen dropped only between letters.
    A character that turns the order of the text round makes its word differ.
@@ -711,8 +713,8 @@ A funder closes a call with hundreds of applications. This page checks up to
    issued again; two certificates for the same text or the same writing
    record; and which certificates one key signed, a replaced key counted as
    one signer once the Ledger has confirmed both. Nothing is compared for a
-   certificate that is not valid, because nobody vouches for its words, and
-   none of its figures are shown. Anyone can sign a certificate that names a
+   certificate whose signature did not hold or was not checked, because nobody
+   vouches for its words, and neither its key nor its figures are shown. Anyone can sign a certificate that names a
    rival's text, so a mark says that nobody has confirmed the other's key
    until the Ledger has, and is taken back when the Ledger did not make it.
    Each file is read on its own: one made to break the page breaks its own

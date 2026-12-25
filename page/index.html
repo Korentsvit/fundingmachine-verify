@@ -572,7 +572,9 @@ async function render(verdict, x) {
     el("p", { text: verdict.statement }));
   const later = outside(verdict, x.cert);
   const replaced = verdict.checks.filter((c) => /\.key_handover$/.test(c.id)).flatMap((c) => c.data.keys);
-  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n"))) : []));
+  // Only a signature that was checked ties the certificate to its key; a version this verifier does not read stops before it.
+  const signed = verdict.checks.some((c) => /^(certificate\.proof|record_certificate\.signature)$/.test(c.id) && c.status === "pass");
+  if (x.cert.issuer && verdict.outcome !== "invalid" && signed) box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n"))) : []));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);

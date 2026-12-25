@@ -81,10 +81,11 @@ def _split(e: ElementTree.Element) -> tuple[str, str]:
 class _Story:
     """One Word file's text, and what was seen on the way: ``notes`` to say, ``doubts`` that rule out "the same"."""
 
-    def __init__(self, w: str, hiding: set[str] = frozenset(), turning: set[str] = frozenset(), renews: bool = False):
+    def __init__(self, w: str, hiding: set[str] = frozenset(), turning: set[str] = frozenset(), renews: bool = False,
+                 striking: set[str] = frozenset()):
         self.w, self.m = w, FORMS[w]
-        # The styles that hide text and that turn it round, with "" among them when text of no style is meant too.
-        self.hiding, self.turning, self.renews = hiding, turning, renews
+        # The styles that hide text, turn it round or cross it out, with "" among them when text of no style is meant too.
+        self.hiding, self.turning, self.renews, self.striking = hiding, turning, renews, striking
         self.drawn = 0  # how many drawings the walk is inside
         self.saw: set[str] = set()
         self.fields: list[list] = []  # each open field: its code so far, and whether the walk is still in the code
@@ -114,8 +115,12 @@ class _Story:
                 style = x.get(f"{{{self.w}}}val")
                 if style in self.hiding:
                     self.saw.add("hidden")
+                if style in self.striking:
+                    self.saw.add("struck")
                 if name == "tblStyle" and style in self.turning:
                     self.saw.add("order")
+            elif name in ("strike", "dstrike") and self.on(x):
+                self.saw.add("struck")
             elif name == "bidiVisual" and self.on(x):
                 self.saw.add("order")  # the columns of the table stand from right to left
             elif name in ("cellDel", "cellMerge") or (name == "del" and e.tag == f"{{{self.w}}}trPr"):
@@ -263,13 +268,14 @@ DOUBTS = {
     "either": "The file holds two versions of one passage, and which one is shown depends on the program that opens it.",
     "foreign": "The file has text inside elements that are not Word's own, and Word can leave that text out.",
     "hidden": "The file has text, or a style in use, that is set to be hidden. Word does not show hidden text. It was compared with the rest.",
+    "struck": "The file has crossed-out text, or a style in use that crosses text out. A reader takes such words as removed, and they were compared with the rest.",
     "order": "The file turns the direction of some text round, so it can be shown in another order than it is written.",
     "bound": "The file has boxes or fields that Word fills again when it opens the file, so it can show other words there.",
     "removed": "The file marks a table row, a cell or the end of a paragraph as deleted. Word leaves it out once the change is accepted.",
     "other": "The file brings in another document, which was not read.",
 }
 ALWAYS = ["Page headers, page footers, comments and automatic list numbers are not part of the text compared.",
-          "Words that are crossed out, too pale or too small to see, covered by a picture, or in a font that draws other signs, were "
+          "Words that are too pale or too small to see, covered by a picture, or in a font that draws other signs, were "
           "compared like the rest."]
 
 
@@ -290,8 +296,8 @@ def _links(z: zipfile.ZipFile, names: dict[str, str], part: str) -> dict[str, li
     return out
 
 
-def _styles(root: ElementTree.Element, w: str) -> tuple[set[str], set[str]]:
-    """The styles that hide text and those that turn it round, themselves or through the style they build on, with "" when
+def _styles(root: ElementTree.Element, w: str) -> tuple[set[str], set[str], set[str]]:
+    """The styles that hide text, those that turn it round and those that cross it out, themselves or through the style they build on, with "" when
     text of no style is meant too. A style that turns the setting off again is still counted: to say so once too often
     costs a look, not a wrong answer."""
     story, val, styles = _Story(w), f"{{{w}}}val", root.findall(f"{{{w}}}style")
@@ -314,7 +320,7 @@ def _styles(root: ElementTree.Element, w: str) -> tuple[set[str], set[str]]:
         return found
 
     # "hidden" straight under a style only keeps the style itself out of Word's lists.
-    return having(("vanish",), ("hidden",)), having(("rtl", "bidi", "bidiVisual"))
+    return having(("vanish",), ("hidden",)), having(("rtl", "bidi", "bidiVisual")), having(("strike", "dstrike"))
 
 
 def _word(data: bytes) -> dict:
@@ -347,9 +353,12 @@ def _word(data: bytes) -> dict:
         raise CannotRead(ODD)
     styles, settings = one("styles"), one("settings")
     renews = settings is not None and any(x.get(f"{{{w}}}val") not in OFF for x in settings.iter(f"{{{w}}}updateFields"))
-    story = _Story(w, *(_styles(styles, w) if styles is not None else (set(), set())), renews)
+    hiding, turning, striking = _styles(styles, w) if styles is not None else (set(), set(), set())
+    story = _Story(w, hiding, turning, renews, striking)
     if "" in story.hiding:
         story.saw.add("hidden")
+    if "" in story.striking:
+        story.saw.add("struck")
     text = story.text(root)
     # Only the notes the text refers to: Word shows no other.
     for part, reference, name in (("footnotes", "footnoteReference", "footnote"), ("endnotes", "endnoteReference", "endnote")):

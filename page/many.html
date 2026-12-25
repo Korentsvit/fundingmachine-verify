@@ -237,7 +237,9 @@ async function checkOne(py, row, roots) {
   row.checked = v.checked_at;
   row.why = v.checks.filter((c) => c.status === "fail").map((c) => `${c.summary[0].toUpperCase()}${c.summary.slice(1)}.`);
   if (v.outcome === "indeterminate") row.why = v.checks.filter((c) => c.status === "not_checked" && c.required !== false).map((c) => c.summary);
-  if (v.outcome === "invalid") return;
+  // Only a signature that was checked ties the words to a key: a version this verifier does not read stops before it.
+  row.signed = v.outcome !== "invalid" && passed(v, /^(certificate\.proof|record_certificate\.signature)$/);
+  if (!row.signed) return;
   row.time = timeOf(v);
   row.fixed = fixedAt(v, row.cert, held.map((h) => HEADERS.get(h)[0]).join(""));
   row.earlier = v.checks.filter((c) => /\.key_handover$/.test(c.id)).flatMap((c) => c.data.keys);
@@ -246,7 +248,7 @@ async function checkOne(py, row, roots) {
 // Ledger did not make, so neither is compared. Anyone can sign a certificate that names a rival's text: until the Ledger
 // has answered for the other certificate's key, the mark says so. Done again after the Ledger's answers.
 const refused = (r) => Boolean(r.ledger) && r.ledger.word === "No.";
-const holds = (r) => (r.outcome === "valid" || r.outcome === "indeterminate") && !refused(r);
+const holds = (r) => Boolean(r.signed) && !refused(r);
 function across(rows) {
   const names = (list) => `${list.slice(0, 3).map((x) => `"${x.name}"`).join(", ")}${list.length > 3 ? ` and ${plural(list.length - 3, "other")}` : ""}`;
   const same = (some, key, text) => {
@@ -268,7 +270,7 @@ function across(rows) {
 // The keys, numbered as they first appear. A certificate can show that its key replaced another (section 12.2), and then the
 // two are one signer: said once the Ledger has confirmed both.
 function number(rows) {
-  const signed = rows.filter((r) => (r.outcome === "valid" || r.outcome === "indeterminate") && r.cert.did);
+  const signed = rows.filter((r) => r.signed && r.cert.did);
   const keys = [...new Set(signed.map((r) => r.cert.did))];
   for (const r of signed) { r.key = keys.indexOf(r.cert.did) + 1; r.sharing = signed.filter((x) => x.cert.did === r.cert.did).length; }
   const pairs = signed.flatMap((r) => r.earlier.filter((k) => keys.includes(k.did)).map((k) => ({ from: keys.indexOf(k.did) + 1, to: r.key, sure: Boolean(r.ledger && r.ledger.good) })));
@@ -399,7 +401,7 @@ $("check").addEventListener("submit", async (e) => {
     }
     for (const f of list) if (/\.json$/i.test(f.name)) { if (json.has(baseOf(f)) && beside.has(baseOf(f))) beside.set(baseOf(f), null); json.add(baseOf(f)); }
     // A file made to break the page breaks its own row only.
-    const broken = (row, e) => Object.assign(row, { outcome: "unread", word: "Could not be read", key: undefined, file: undefined, why: [`This page could not read it: ${String(e && e.message || e).slice(0, 200)}`] });
+    const broken = (row, e) => Object.assign(row, { outcome: "unread", word: "Could not be read", key: undefined, signed: false, file: undefined, why: [`This page could not read it: ${String(e && e.message || e).slice(0, 200)}`] });
     const rows = [];
     $("progress").max = 2 * list.length;
     for (const [i, f] of list.entries()) {

@@ -368,6 +368,19 @@ await run("files made to break the table: each spoils its own row at most", asyn
   want(!/\u202e/.test(r.text) && r.rows[2].name === "c \ufffdgpj.json", "a file name turns the text round");
   want(r.rows.slice(3).every((x) => x.outcome === "unread" && /Several files here have this name/.test(x.why.join())), `one name twice: ${JSON.stringify(r.rows.slice(3))}`);
 }, { query: "many.html" });
+await run("a copy that names a version nobody reads: credited to no key, and no mark on the honest one", async ({ page, want }) => {
+  await readyMany(page);
+  const as = (v, more = (t) => t) => Buffer.from(more(cert_of("valid-not-anchored").toString("utf8").replace(/ledger-certificate\/v[\d.]+/g, `ledger-certificate/${v}`)));
+  const r = await checkMany(page, [file("a honest.json", cert_of("valid-not-anchored")), file("b copy.json", as("v9", (t) => t.replace(/"57\.1"/g, '"99.9"')))]);
+  want(r.rows[0].outcome === "valid" && !r.rows[0].flags.length && r.rows[0].key === 1, `the honest one: ${JSON.stringify(r.rows[0])}`);
+  want(r.rows[1].outcome === "indeterminate" && r.rows[1].key === undefined && !r.rows[1].flags.length && !/99\.9/.test(r.text), `the copy: ${JSON.stringify(r.rows[1])}`);
+  want(/signed only this one/.test(r.cells[0][5]), `the honest key: ${r.cells[0][5]}`);
+  await page.goto(`${origin}/`);
+  await ready(page);
+  await page.setInputFiles("#certificate", file("copy.json", as("v9")));
+  const one = await check(page);
+  want(one.v.outcome === "indeterminate" && await page.locator("#ask-key").count() === 0, "alone, and the page asks about a key whose signature nobody checked");
+}, { query: "many.html" });
 await run("a stranger's certificate for a rival's text, and a company that replaced its key", async ({ page, want, context }) => {
   const LEDGER = "fundingmachine-ledger.vercel.app", first = JSON.parse(cert_of("valid-not-anchored")).issuer.id, second = JSON.parse(cert_of("cert-v0.3-not-anchored-yet")).issuer.id;
   let ours = [first];
@@ -379,14 +392,14 @@ await run("a stranger's certificate for a rival's text, and a company that repla
   await readyMany(page);
   const r = await checkMany(page, [file("a honest.json", cert_of("valid-not-anchored")), file("b other key.json", cert_of("cert-v0.3-not-anchored-yet"))]);
   const both = r.rows[1].outcome === "valid"; // an older verifier does not read a replaced key and cannot settle the second
+  if (!both) { want(!r.rows[0].flags.length && r.rows[1].key === undefined, `a version not read is credited to a key: ${JSON.stringify(r.rows)}`); return; }
   want(/very same text as "b other key\.json"\. Nobody has confirmed yet who signed the other/.test(r.rows[0].flags.join(" ")), `before the answers: ${JSON.stringify(r.rows[0])}`);
-  want(!both || /replaced by Key 2, says a certificate/.test(r.cells[0][5]), `the first key: ${r.cells[0][5]}`);
+  want(/replaced by Key 2, says a certificate/.test(r.cells[0][5]), `the first key: ${r.cells[0][5]}`);
   const ask = async () => { await page.click("#ask-keys"); await page.waitForFunction(() => !document.getElementById("ask-keys").disabled, null, { timeout: 30000 });
     return page.evaluate(() => ({ sum: document.getElementById("sum").textContent, only: document.querySelector("#only").parentElement.textContent, rows: [...document.querySelectorAll(".found tbody tr")].map((tr) => tr.textContent) })); };
   let now = await ask();
   want(now.sum === "1 valid, 1 not issued by the Ledger.", `the sum after a No: ${now.sum}`);
   want(!/very same text|same writing record/.test(now.rows.join()) && /Not the Ledger's/.test(now.rows[1]) && !/% typed/.test(now.rows[1]), `the rows after a No: ${now.rows.join(" | ")}`);
-  if (!both) return;
   // The same two, and the Ledger made every key: one company, which replaced its key.
   const keys = JSON.parse(cert_of("cert-v0.3-not-anchored-yet")).credentialSubject.key_handover.events.length;
   want(keys === 2, "the case changed");

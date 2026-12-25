@@ -10,8 +10,8 @@ v0.1 is an addition, proposed on 16 October 2026 (the Ledger's branch, not
 yet its main): ``capture.resync`` for changes made while capture was off,
 ``import.paste`` from an ``unknown`` source, and a ``sign`` with ``meaning``
 and ``signer_name_hash``; the reserved actor ``person:unattributed`` never
-signs. v0.2 is a second addition (read 25 December 2026, before it reached
-the Ledger's main): ``change_reason`` on an event that changes the text or
+signs. v0.2 is a second addition (read 25 December 2026, the Ledger's main at
+4571580c): ``change_reason`` on an event that changes the text or
 its evidence, required once the document is signed. A chain may mix versions; each event is checked against its own
 version, and its signature names that version.
 
