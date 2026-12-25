@@ -5,7 +5,7 @@
 A company can replace its signing key. A certificate for an hour sealed
 under the earlier key stays checkable: it carries how that key handed over,
 and the verifier follows it. Every case of 0.5.0 keeps its expected verdict;
-21 are added, 306 in all.
+27 are added, 312 in all.
 
 * **`ledger-certificate/v0.3` and `record-certificate/v0.2`**
   (`key_handover`): the key that signed the hour's root is the one the root
@@ -23,6 +23,11 @@ and the verifier follows it. Every case of 0.5.0 keeps its expected verdict;
 * **A tenant's pseudonym** on a record certificate is recognised from an
   earlier key in the handover, which is the tenant's first one.
 * **`submission-index/v0.2`** is read beside v0 and v0.1.
+* **`ledger-event/v0.2`**: a change to a document's text or its evidence
+  after a signature says why (`change_reason`: a code, and the keyed hash of
+  an explanation that stays with the tenant). A v0.2 event without one is
+  `change_reason_missing`; events of v0 and v0.1 are read as before. A
+  disclosed journal's explanations are checked against their hashes.
 
 ## 0.5.0
 

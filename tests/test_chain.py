@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from fmverify import api, certificate, ledger_events
+from fmverify import api, certificate, ledger_events, ledger_text
 from fmverify.cli import main
 from fmverify.verdict import Outcome
 
@@ -85,23 +85,50 @@ def test_the_ledger_sessions_chain_fixtures():
 
 
 @pytest.mark.skipif(not LEDGER, reason="set FM_LEDGER_REPO to a checkout of fundingmachine-ledger to cross-check its fixtures")
-def test_the_ledger_sessions_v01_fixtures():
-    """ledger-event/v0.1, where the checkout holds it (proposed on the Ledger's
-    branch of 16 October 2026): its resumed chain gives its event hashes, and
-    each invalid chain the position and code it expects."""
-    base = Path(LEDGER) / "fixtures" / "ledger-event" / "v0.1"
+@pytest.mark.parametrize("version", ["v0.1", "v0.2"])
+def test_the_ledger_sessions_added_versions(version):
+    """ledger-event/v0.1 and v0.2, where the checkout holds them: each valid
+    chain gives its event hashes, its journal replays, and each invalid chain
+    the position and code it expects."""
+    base = Path(LEDGER) / "fixtures" / "ledger-event" / version
     if not base.is_dir():
-        pytest.skip("this checkout has no ledger-event/v0.1 fixtures")
+        pytest.skip(f"this checkout has no ledger-event/{version} fixtures")
     for f in sorted((base / "valid").glob("*.chain.json")):
         d = json.loads(f.read_text())
         r = ledger_events.validate_chain(d["events"])
         assert r.ok and r.state.hashes == d["expect"]["event_hashes"], f.name
+        journal = f.with_name(f.name.replace(".chain.", ".journal."))
+        v = ledger_text.verify(d["events"], json.loads(journal.read_text()))
+        assert v.outcome is Outcome.VALID, v.to_text()
     invalid = sorted((base / "invalid").glob("*.json"))
     assert invalid
     for f in invalid:
         d = json.loads(f.read_text())
+        if f.name == "contract-unknown.chain.json" and any(e.get("contract") == ledger_events.CONTRACT_V02 for e in d["events"]):
+            continue  # a checkout from before v0.2, whose unknown version was the one now read
         r = ledger_events.validate_chain(d["events"])
         assert (r.ok, r.index, r.code) == (False, d["expect"]["index"], d["expect"]["code"]), f.name
+
+
+def test_a_reason_is_asked_only_of_a_v02_change_after_a_signature():
+    chain_fixtures = _writer_tools()
+    w = chain_fixtures.v02_chain()
+    keys = {sid: key for sid, key in w.sessions.values()}
+    without = [{k: v for k, v in e["payload"].items() if k != "change_reason"} for e in w.events]
+    for i, e in enumerate(w.events):
+        if "change_reason" not in e["payload"]:
+            continue
+        r = ledger_events.validate_chain(chain_fixtures._changed(w.events, keys, i, {"payload": without[i]}))
+        assert (r.index, r.code) == (i, "change_reason_missing"), e["type"]
+    # The same change under v0.1 is not asked, and before a signature a v0.2 change need not say why.
+    i = next(i for i, e in enumerate(w.events) if e["type"] == "edit.replace")
+    assert ledger_events.validate_chain(chain_fixtures._changed(w.events, keys, i, {"payload": without[i], "contract": ledger_events.CONTRACT_V01})).ok
+    first = next(i for i, e in enumerate(w.events) if e["type"] == "edit.insert")
+    assert ledger_events.validate_chain(chain_fixtures._changed(w.events, keys, first, {"contract": ledger_events.CONTRACT_V02})[:first + 1]).ok
+    for bad in ({"code": "other", "note_hash": None}, {"code": "not_known", "note_hash": None}, {"code": "because", "note_hash": None},
+                {"code": "correction"}, {"code": "correction", "note_hash": None, "note": "x"}, None, "correction", []):
+        r = ledger_events.validate_chain(chain_fixtures._changed(w.events, keys, i, {"payload": {**without[i], "change_reason": bad}}))
+        assert (r.index, r.code) == (i, "schema"), bad
 
 
 def test_unknown_contract_version_is_indeterminate():

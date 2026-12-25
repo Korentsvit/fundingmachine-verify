@@ -340,9 +340,9 @@ await run("a whole call in one drop: a verdict for each, and what only shows acr
   const row = (n) => r.rows.find((x) => x.name.startsWith(n)), flags = (n) => row(n).flags.join(" ");
   want(row("01").time === "Bitcoin" && row("02").time === "Bitcoin", `time fixed by ${row("01").time}, ${row("02").time}`);
   want(/Add the \.sig file/.test(row("03").why.join()), row("03").why.join());
-  want(/^The same file as 05 other name\.json\.$/.test(flags("05").replace("04 <b>Ltd</b>", "05 other name")), `a copy: ${flags("05")}`);
-  want(/very same text as 08/.test(flags("07")) && /very same text as 07/.test(flags("08")), `one text twice: ${flags("07")} | ${flags("08")}`);
-  want(/same writing record as 02/.test(flags("01")), `one record twice: ${flags("01")}`);
+  want(flags("05") === 'The same file as "04 <b>Ltd</b>.json".', `a copy: ${flags("05")}`);
+  want(/very same text as "08/.test(flags("07")) && /very same text as "07/.test(flags("08")) && !/Nobody has confirmed/.test(flags("07")), `one text twice: ${flags("07")} | ${flags("08")}`);
+  want(flags("01") === 'The same certificate as "02 record.json", in another form or issued again.', `one certificate as PDF and as JSON: ${flags("01")}`);
   want(!row("06").flags.length && row("06").key === undefined && !/06 altered/.test(r.rows.flatMap((x) => x.flags).join()), "an invalid certificate's words are used");
   want(r.cells[3][0] === "04 <b>Ltd</b>.json" && await page.locator(".found b").count() === 0, "a file name became markup");
   want(/57\.1% typed, 20\.5% brought in/.test(r.cells[3][4]) && r.cells[5][4] === "" && r.cells[5][2] === "", `shares ${r.cells[3][4]} | ${r.cells[5][4]}`);
@@ -357,6 +357,42 @@ await run("a whole call in one drop: a verdict for each, and what only shows acr
   want(new RegExp(JSON.parse(cert_of("authorship-map-valid")).credentialSubject.document.exported_sha256).test(table[4]), "the saved table does not carry the whole hash");
   await page.click("#clear");
   want(await page.locator("#result").isHidden() && await page.locator("#given").isHidden(), "Clear left something behind");
+}, { query: "many.html" });
+await run("files made to break the table: each spoils its own row at most", async ({ page, want }) => {
+  await readyMany(page);
+  const broken = cert_of("valid-not-anchored").toString("utf8").replace(/"human_typed":\s*"57\.1"/g, '"human_typed":NaN');
+  want(broken.includes("NaN"), "nothing was broken");
+  const r = await checkMany(page, [file("a honest.json", cert_of("valid-not-anchored")), file("b nan.json", Buffer.from(broken)), file("c \u202egpj.json", cert_of("valid-no-root-yet")),
+    file("certificate.json", real_json), file("certificate.json", real_json), file("certificate.sig", real_sig.buffer)]);
+  want(r.rows.length === 5 && r.rows[0].outcome === "valid" && r.rows[1].outcome !== "valid" && r.rows[2].outcome === "valid", JSON.stringify(r.rows));
+  want(!/\u202e/.test(r.text) && r.rows[2].name === "c \ufffdgpj.json", "a file name turns the text round");
+  want(r.rows.slice(3).every((x) => x.outcome === "unread" && /Several files here have this name/.test(x.why.join())), `one name twice: ${JSON.stringify(r.rows.slice(3))}`);
+}, { query: "many.html" });
+await run("a stranger's certificate for a rival's text, and a company that replaced its key", async ({ page, want, context }) => {
+  const LEDGER = "fundingmachine-ledger.vercel.app", first = JSON.parse(cert_of("valid-not-anchored")).issuer.id, second = JSON.parse(cert_of("cert-v0.3-not-anchored-yet")).issuer.id;
+  let ours = [first];
+  await context.route(`https://${LEDGER}/**`, (route) => {
+    const did = new URL(route.request().url()).searchParams.get("did"), k = ours.includes(did);
+    return route.fulfill({ status: k ? 200 : 404, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(k
+      ? { contract: "ledger-keys/v0", key: { did, ...(did === second || ours.length === 1 ? { status: "active", until: null } : { status: "retired", until: "2026-10-16T09:08:00.000Z" }) } } : { error: { code: "key_unknown" } }) });
+  });
+  await readyMany(page);
+  const r = await checkMany(page, [file("a honest.json", cert_of("valid-not-anchored")), file("b other key.json", cert_of("cert-v0.3-not-anchored-yet"))]);
+  const both = r.rows[1].outcome === "valid"; // an older verifier does not read a replaced key and cannot settle the second
+  want(/very same text as "b other key\.json"\. Nobody has confirmed yet who signed the other/.test(r.rows[0].flags.join(" ")), `before the answers: ${JSON.stringify(r.rows[0])}`);
+  want(!both || /replaced by Key 2, says a certificate/.test(r.cells[0][5]), `the first key: ${r.cells[0][5]}`);
+  const ask = async () => { await page.click("#ask-keys"); await page.waitForFunction(() => !document.getElementById("ask-keys").disabled, null, { timeout: 30000 });
+    return page.evaluate(() => ({ sum: document.getElementById("sum").textContent, only: document.querySelector("#only").parentElement.textContent, rows: [...document.querySelectorAll(".found tbody tr")].map((tr) => tr.textContent) })); };
+  let now = await ask();
+  want(now.sum === "1 valid, 1 not issued by the Ledger.", `the sum after a No: ${now.sum}`);
+  want(!/very same text|same writing record/.test(now.rows.join()) && /Not the Ledger's/.test(now.rows[1]) && !/% typed/.test(now.rows[1]), `the rows after a No: ${now.rows.join(" | ")}`);
+  if (!both) return;
+  // The same two, and the Ledger made every key: one company, which replaced its key.
+  const keys = JSON.parse(cert_of("cert-v0.3-not-anchored-yet")).credentialSubject.key_handover.events.length;
+  want(keys === 2, "the case changed");
+  ours = { length: 9, includes: () => true };
+  now = await ask();
+  want(/replaced by Key 2: one signer/.test(now.rows[0]) && /replaced Key 1: one signer/.test(now.rows[1]) && !/Nobody has confirmed/.test(now.rows.slice(1).join()), `one company's two keys: ${now.rows.join(" | ")}`);
 }, { query: "many.html" });
 await run("the keys of a whole call: each asked about once, on the button, and a key that is not the Ledger's marked", async ({ page, want, context, asked }) => {
   const LEDGER = "fundingmachine-ledger.vercel.app", seen = [], ours = JSON.parse(cert_of("valid-not-anchored")).issuer.id;

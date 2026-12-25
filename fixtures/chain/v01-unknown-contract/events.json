@@ -365,7 +365,7 @@
    }
   },
   {
-   "contract": "ledger-event/v0.2",
+   "contract": "ledger-event/v0.99",
    "event_id": "7da6e365-0db6-46eb-9788-efc1e6b3da6e",
    "type": "session.close",
    "doc_id": "bd311b83-5c8e-4b32-aa4d-5ce77c952e93",
@@ -388,7 +388,7 @@
    "client_sig": {
     "alg": "ed25519",
     "key_id": "3cc8881ca7ac5d96dc00c5f3d3ef9a7b810a0bd0c02d7d44de6342910127b91b",
-    "sig": "thpxfKTNwy8MfGejgz101Z9Nqc1s1tDPQZz9wK4DEKle7YLs6h9_E_NGPmi4tx4mBZAhmYpmD2WeK_KzDtPfDg"
+    "sig": "6_xlmhQ7jYPxAv0SDeC7df34igGBckLyb1oS3DCV_srkyY1Et7u4ppP2_SC01R6L0r-knXuOylrzHsmWZlgKCA"
    }
   }
  ]

@@ -1,0 +1,10 @@
+{
+ "description": "An event of v0.1 that carries a reason, which only v0.2 defines",
+ "outcome": "invalid",
+ "since": "0.6.0",
+ "index": 7,
+ "code": "schema",
+ "failing": [
+  "chain.rules"
+ ]
+}

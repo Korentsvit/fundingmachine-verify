@@ -1,4 +1,4 @@
-"""Provenance Ledger event chains (ledger-event/v0 and v0.1) and authorship
+"""Provenance Ledger event chains (ledger-event/v0, v0.1 and v0.2) and authorship
 maps (authorship-map/v0), checked from the chain alone.
 
 Written from the Provenance Ledger session's docs/EVENT_CONTRACT.md,
@@ -10,7 +10,9 @@ v0.1 is an addition, proposed on 16 October 2026 (the Ledger's branch, not
 yet its main): ``capture.resync`` for changes made while capture was off,
 ``import.paste`` from an ``unknown`` source, and a ``sign`` with ``meaning``
 and ``signer_name_hash``; the reserved actor ``person:unattributed`` never
-signs. A chain may mix versions; each event is checked against its own
+signs. v0.2 is a second addition (read 25 December 2026, before it reached
+the Ledger's main): ``change_reason`` on an event that changes the text or
+its evidence, required once the document is signed. A chain may mix versions; each event is checked against its own
 version, and its signature names that version.
 
 ``validate_chain`` applies the contract's chain rules in the contract's
@@ -37,7 +39,11 @@ from .hashes import sha256
 
 CONTRACT = "ledger-event/v0"
 CONTRACT_V01 = "ledger-event/v0.1"
-CONTRACTS = (CONTRACT, CONTRACT_V01)
+CONTRACT_V02 = "ledger-event/v0.2"
+CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02)
+CHANGE_REASONS = ("correction", "clarification", "reviewer_request", "funder_request", "new_evidence", "formatting", "other", "not_stated")
+REASONED = {"edit.insert", "edit.delete", "edit.replace", "edit.move", "import.paste", "tool.generate", "tool.edit", "evidence.bind",
+            "evidence.unbind", "capture.resync"}  # the events that change the text or its evidence
 UNATTRIBUTED = "person:unattributed"
 MEANINGS = ("authorship", "review", "approval", "responsibility")
 MAX_RESYNC_ENTRIES = 10000
@@ -115,8 +121,14 @@ def _text(v: Any, lo: int, hi: int, where: str) -> None:
         _fail(where, f"must be a string of {lo} to {hi} characters")
 
 
-def _payload(t: str, p: Any, seq: int, v01: bool = False) -> None:
+def _payload(t: str, p: Any, seq: int, v01: bool = False, v02: bool = False) -> None:
     w = f"payload ({t})"
+    if v02 and t in REASONED and isinstance(p, dict) and "change_reason" in p:
+        why = _obj(p["change_reason"], f"{w}.change_reason", ("code", "note_hash"))
+        if why["code"] not in CHANGE_REASONS + (("not_known",) if t == "capture.resync" else ()):
+            _fail(f"{w}.change_reason.code", f"is not a reason the contract names for {t}")
+        (_str if why["code"] == "other" else _opt)(why["note_hash"], "hash", f"{w}.change_reason.note_hash")
+        p = {k: v for k, v in p.items() if k != "change_reason"}
     if t == "session.open":
         _obj(p, w, ("client", "client_key"), ("genesis",))
         _obj(p["client"], f"{w}.client", ("name", "version"))
@@ -266,7 +278,8 @@ def check_schema(ev: Any) -> None:
     _obj(ev, "event", FIELDS)
     if ev["contract"] not in CONTRACTS:
         raise UnknownContract("contract", f"{ev['contract']!r} is not a contract version this verifier reads ({', '.join(CONTRACTS)})")
-    v01 = ev["contract"] == CONTRACT_V01
+    v02 = ev["contract"] == CONTRACT_V02
+    v01 = v02 or ev["contract"] == CONTRACT_V01
     for k in ("event_id", "doc_id", "session_id"):
         _str(ev[k], "uuid", k)
     if ev["type"] not in TYPES + (["capture.resync"] if v01 else []):
@@ -325,7 +338,7 @@ def check_schema(ev: Any) -> None:
         _fail("capture_fidelity", "a capture.resync is reconstructed")
     if v01 and ev["type"] == "sign" and actor["id"] == UNATTRIBUTED:
         _fail("actor.id", f"{UNATTRIBUTED} stands for no one and never signs")
-    _payload(ev["type"], ev["payload"], ev["seq"], v01)
+    _payload(ev["type"], ev["payload"], ev["seq"], v01, v02)
 
 
 def event_hash(ev: dict) -> str:
@@ -414,6 +427,7 @@ class State:
     deleted: int = 0
     hashes: list[str] = field(default_factory=list)
     event_ids: set = field(default_factory=set)
+    signed: int | None = None  # seq of the last sign event
     last: tuple | None = None  # (type, session_id) of the last event applied
 
     by_id: dict = field(default_factory=dict)  # statement_id -> Statement, for the statements in the document
@@ -505,6 +519,8 @@ def _apply(st: State, ev: dict, i: int, prev: dict | None) -> None:
         raise ChainError("session_closed", "the session is closed")
     if t == "session.open" and "genesis" in p and seq != 1:
         raise ChainError("genesis_not_first", "only seq 1 carries genesis")
+    if ev["contract"] == CONTRACT_V02 and st.signed is not None and t in REASONED and "change_reason" not in p:
+        raise ChainError("change_reason_missing", f"the document was signed at seq {st.signed}, and a change after it carries change_reason")
     if t == "capture.resync" and st.last != ("session.open", sid):
         raise ChainError("resync_not_first", "a capture.resync must directly follow its session's session.open")
 
@@ -601,6 +617,8 @@ def _apply(st: State, ev: dict, i: int, prev: dict | None) -> None:
                 st.bindings[b] = s.statement_id
     elif t == "capture.resync":
         _resync(st, p, seq, fid)
+    elif t == "sign":
+        st.signed = seq
     st.hashes.append(ehash)
 
 

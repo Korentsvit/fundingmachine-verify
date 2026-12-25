@@ -1,0 +1,10 @@
+{
+ "description": "A reason written in words, which would leave the tenant",
+ "outcome": "invalid",
+ "since": "0.6.0",
+ "index": 9,
+ "code": "schema",
+ "failing": [
+  "chain.rules"
+ ]
+}

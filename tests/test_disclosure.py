@@ -46,7 +46,7 @@ def test_the_ledger_sessions_journal_replays():
     v = ledger_text.verify(events, journal)
     assert v.outcome is Outcome.VALID, v.to_text()
     assert v.checks[1].data == {"content": 11, "removed": 2, "doc": 20, "views": 20, "statements": 2, "characters": 172,
-                                "quotes": 2, "declarations": 1, "signer_names": 0}
+                                "quotes": 2, "declarations": 1, "signer_names": 0, "reasons": 0}
 
 
 def test_the_ledger_sessions_v01_journal():

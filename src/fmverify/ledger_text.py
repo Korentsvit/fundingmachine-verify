@@ -40,7 +40,7 @@ from .verdict import Check, Outcome, Status, guarded, make_verdict
 INSERTING = {"edit.insert", "edit.replace", "import.paste", "tool.generate", "tool.edit"}
 # The step fields that carry text a hash may cover; removed_text and doc_view
 # are compared with the replay wherever they are given.
-TEXT_FIELDS = ("content_text", "resync_text", "quote_text")
+TEXT_FIELDS = ("content_text", "resync_text", "quote_text", "change_note")
 
 LIMITS = [
     "who typed or generated the text: the replay shows only that this text is what the chain's hashes recorded",
@@ -95,8 +95,8 @@ def verify(events: list, disclosure: dict, subject: str | None = None, checked_a
     checks.append(Check("disclosure.key", Status.PASS, "the disclosed key matches the key commitment in the first event"))
 
     view: list[dict] = []  # {"section_id", "statement_id", "text"}
-    counts = {"content": 0, "removed": 0, "doc": 0, "views": 0, "quotes": 0, "declarations": 0, "signer_names": 0}
-    unchecked = {"quotes": 0, "declarations": 0, "signer_names": 0}
+    counts = {"content": 0, "removed": 0, "doc": 0, "views": 0, "quotes": 0, "declarations": 0, "signer_names": 0, "reasons": 0}
+    unchecked = {"quotes": 0, "declarations": 0, "signer_names": 0, "reasons": 0}
 
     used: set[tuple[Any, str]] = set()  # (seq, field): disclosed text a hash in the chain covers
 
@@ -234,6 +234,15 @@ def verify(events: list, disclosure: dict, subject: str | None = None, checked_a
                         raise Mismatch(f"seq {seq}: the disclosed signer's name does not give the sign event's signer_name_hash")
                     else:
                         counts["signer_names"] += 1
+            if (p.get("change_reason") or {}).get("note_hash") is not None:
+                used.add((seq, "change_note"))
+                q = step.get("change_note")
+                if q is None:
+                    unchecked["reasons"] += 1
+                elif _h(key, q) != p["change_reason"]["note_hash"]:
+                    raise Mismatch(f"seq {seq}: the disclosed explanation does not give the event's change_reason note_hash")
+                else:
+                    counts["reasons"] += 1
             if "removed_text" in step and step["removed_text"] is not None and step["removed_text"] != removed:
                 raise Mismatch(f"seq {seq}: the disclosure's removed text differs from the replayed document")
             current = [{"section_id": s["section_id"], "statement_id": s["statement_id"], "text": s["text"]} for s in view]
@@ -252,7 +261,7 @@ def verify(events: list, disclosure: dict, subject: str | None = None, checked_a
     def n(k: str, noun: str) -> str:
         return f"{counts[k]} {noun} hash{'' if counts[k] == 1 else 'es'}"
 
-    extra = [n(k, label) for k, label in (("quotes", "quotation"), ("declarations", "declaration"), ("signer_names", "signer name"))
+    extra = [n(k, label) for k, label in (("quotes", "quotation"), ("declarations", "declaration"), ("signer_names", "signer name"), ("reasons", "explanation"))
              if counts[k]]
     checks.append(Check("disclosure.replay", Status.PASS,
                         f"replaying {len(events)} events with the disclosed text reproduces {n('content', 'content')}, "
@@ -261,7 +270,7 @@ def verify(events: list, disclosure: dict, subject: str | None = None, checked_a
                         reasons=[f"{counts['views']} document views given by the disclosure match the replay",
                                  f"the document ends with {len(view)} statements and {total} characters"],
                         data=counts | {"statements": len(view), "characters": total}))
-    left = [f"{c} {label}" for k, label in (("quotes", "quotation"), ("declarations", "declaration"), ("signer_names", "signer name"))
+    left = [f"{c} {label}" for k, label in (("quotes", "quotation"), ("declarations", "declaration"), ("signer_names", "signer name"), ("reasons", "explanation"))
             for c in [unchecked[k]] if c]
     seqs = {ev["seq"] for ev in events}
     unused = []

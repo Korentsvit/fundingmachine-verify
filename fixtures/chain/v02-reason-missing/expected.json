@@ -1,0 +1,10 @@
+{
+ "description": "A change after the signature that gives no reason",
+ "outcome": "invalid",
+ "since": "0.6.0",
+ "index": 7,
+ "code": "change_reason_missing",
+ "failing": [
+  "chain.rules"
+ ]
+}

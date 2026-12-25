@@ -90,7 +90,11 @@ fundingmachine-ledger, and read by this verifier from those documents:
   (proposed 16 October 2026 on the Ledger's branch, not yet on its main) is
   read too: `capture.resync` with `resync_not_first` and `document_empty`, a
   paste of `unknown` source, a `sign` with `meaning` and `signer_name_hash`,
-  and the reserved actor `person:unattributed`, which never signs. A chain
+  and the reserved actor `person:unattributed`, which never signs. Its
+  addition `ledger-event/v0.2` (Version 0.2, read 25 December 2026 before it
+  reached the Ledger's main) adds `change_reason`, a code and the keyed hash
+  of an explanation: a v0.2 event that changes the text or its evidence after
+  a `sign` event must carry one (`change_reason_missing`). A chain
   may mix versions; each event is checked against its own. An event naming
   another version stops the check, indeterminate. With `--disclosure`, the
   journal's resync texts, quotations, declaration and signer's name are

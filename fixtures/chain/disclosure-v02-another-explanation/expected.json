@@ -1,0 +1,9 @@
+{
+ "description": "The journal explains a change differently from what the event's hash covers",
+ "outcome": "invalid",
+ "since": "0.6.0",
+ "failing": [
+  "disclosure.replay"
+ ],
+ "disclosure": "disclosure.json"
+}

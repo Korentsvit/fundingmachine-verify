@@ -7,7 +7,7 @@ export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-GB")
 // What the certificate names, read by the verifier's own reader, so that this page and the verdict never read two
 // different certificates out of one file.
 const READER = `
-import base64
+import base64, hashlib
 from importlib.util import find_spec
 from fmverify.base58 import ed25519_did_key
 from fmverify.pdf import extract
@@ -27,13 +27,15 @@ def page_read(b64):
         return o
     def text(v):
         return v if isinstance(v, str) else None
+    # The same certificate comes as JSON and inside a PDF, and is issued again under its id once it is anchored.
+    out["id"] = text(at(c, "id")) or text(at(c, "certificate_id")) or hashlib.sha256(json.dumps(c, sort_keys=True).encode("utf-8", "replace")).hexdigest()
     s = at(c, "credentialSubject")
     if isinstance(s, dict):
         out["contract"] = text(s.get("contract"))
         a = at(s, "ledger_root", "anchor")
         out.update(has_root=isinstance(at(s, "ledger_root"), dict), has_anchor=isinstance(a, dict), anchor_root=text(at(a, "root")),
                    issuer=text(at(c, "issuer", "id")), issued=text(at(c, "validFrom")), covers=text(at(s, "document", "exported_sha256")), scope=text(s.get("scope_statement")),
-                   about=text(s.get("doc_id")), shares=at(s, "authorship", "document", "percent"))
+                   about=text(s.get("doc_id")), shares={k: text(at(s, "authorship", "document", "percent", k)) for k in ("human_typed", "imported", "tool_generated", "tool_edited")})
         proof = at(a, "opentimestamps", "proof_b64")
     else:
         a = at(c, "anchor")

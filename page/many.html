@@ -122,6 +122,9 @@ const breathe = () => new Promise((ok) => setTimeout(ok, 0));
 
 let given = [], running = false, stopped = false;
 const pathOf = (f) => f.webkitRelativePath || f.name;
+// A name as it is shown: without the characters that hide or turn text round, since it stands inside other files' rows.
+const shown = (f) => { const n = pathOf(f).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "\ufffd"); return n.length > 160 ? `${n.slice(0, 120)}...${n.slice(-30)}` : n; };
+const baseOf = (f) => pathOf(f).replace(/\.(json|sig)$/i, "").toLowerCase();
 function take(list) {
   if (running) return;
   given = [...list].sort((p, q) => pathOf(p).localeCompare(pathOf(q), "en", { numeric: true }));
@@ -179,7 +182,7 @@ function timeOf(v) {
 }
 const WORDS = { valid: "Valid", invalid: "Not valid", indeterminate: "Could not be settled" };
 async function readOne(py, f, beside) {
-  const row = { name: pathOf(f), word: "Could not be read", outcome: "unread", why: [], flags: [], earlier: [] };
+  const row = { name: shown(f), word: "Could not be read", outcome: "unread", why: [], flags: [], earlier: [] };
   if (f.size > LIMIT) { row.why.push("The file is over 64 MiB, the most this page reads."); return row; }
   const bytes = await f.arrayBuffer();
   row.sha256 = await sha256(bytes);
@@ -191,7 +194,8 @@ async function readOne(py, f, beside) {
   }
   Object.assign(row, { cert, record: cert.contract.startsWith("record-") });
   if (row.record && !cert.pdf) {
-    const sig = beside.get(pathOf(f).replace(/\.json$/i, "").toLowerCase());
+    const sig = beside.get(baseOf(f));
+    if (sig === null) { row.why.push("Several files here have this name, so this page cannot tell which signature is whose. Give the PDF, which carries both, or a folder with one certificate in each folder."); return row; }
     if (!sig) { row.why.push("Its signature is in a second file. Add the .sig file of the same name, or give the PDF, which carries both."); return row; }
     row.signature = await sig.arrayBuffer();
   }
@@ -214,7 +218,7 @@ async function fetchHeaders(heights) {
       try {
         HEADERS.set(h, await Promise.all(EXPLORERS.map((o) => headersFrom(o, [h]))));
         cut = 0;
-      } catch (e) { if (!/HTTP 4\d\d|answered/.test(e.message)) cut += 1; }
+      } catch (e) { if (!/HTTP 404|answered/.test(e.message)) cut += 1; }
     }
   }));
   return heights.filter((h) => !HEADERS.has(h));
@@ -238,66 +242,92 @@ async function checkOne(py, row, roots) {
   row.fixed = fixedAt(v, row.cert, held.map((h) => HEADERS.get(h)[0]).join(""));
   row.earlier = v.checks.filter((c) => /\.key_handover$/.test(c.id)).flatMap((c) => c.data.keys);
 }
-// What only shows across the files. An invalid certificate's words are nobody's, so they are not compared.
+// What only shows across the files. An invalid certificate's words are nobody's, and nor are those of one whose key the
+// Ledger did not make, so neither is compared. Anyone can sign a certificate that names a rival's text: until the Ledger
+// has answered for the other certificate's key, the mark says so. Done again after the Ledger's answers.
+const refused = (r) => Boolean(r.ledger) && r.ledger.word === "No.";
+const holds = (r) => (r.outcome === "valid" || r.outcome === "indeterminate") && !refused(r);
 function across(rows) {
-  const same = (key, text) => {
+  const names = (list) => `${list.slice(0, 3).map((x) => `"${x.name}"`).join(", ")}${list.length > 3 ? ` and ${plural(list.length - 3, "other")}` : ""}`;
+  const same = (some, key, text) => {
     const by = new Map();
-    for (const r of rows) { const k = key(r); if (k) by.set(k, [...(by.get(k) || []), r]); }
-    for (const list of by.values()) if (list.length > 1) for (const r of list) r.flags.push(text(list.filter((x) => x !== r)));
-    return by;
+    for (const r of some) { const k = key(r); if (k) by.set(k, [...(by.get(k) || []), r]); }
+    for (const list of by.values()) if (list.length > 1) for (const r of list) r.flags.push(text(list.filter((x) => x !== r), r));
+    return [...by.values()].map((list) => list[0]);
   };
-  const names = (list) => `${list.slice(0, 3).map((x) => x.name).join(", ")}${list.length > 3 ? ` and ${plural(list.length - 3, "other")}` : ""}`;
-  const holds = (r) => r.outcome === "valid" || r.outcome === "indeterminate";
-  same((r) => r.sha256, (o) => `The same file as ${names(o)}.`);
-  const first = new Set(), once = (r) => holds(r) && !(first.has(r.sha256) && !first.has(r)) && (first.add(r.sha256), first.add(r), true);
-  const alone = new Set(rows.filter(once));
-  same((r) => alone.has(r) && r.cert.covers, (o) => `Covers the very same text as ${names(o)}.`);
-  same((r) => alone.has(r) && r.cert.about && `${r.record} ${r.cert.about}`, (o) => `Another certificate of the same writing record as ${names(o)}.`);
-  const keys = [...new Set(rows.filter(holds).map((r) => r.cert.did).filter(Boolean))];
-  for (const r of rows) if (holds(r) && r.cert.did) { r.key = keys.indexOf(r.cert.did) + 1; r.sharing = rows.filter((x) => holds(x) && x.cert.did === r.cert.did).length; }
+  const claim = (words) => (others, r) => {
+    const open = others.filter((x) => x.cert.did !== r.cert.did && !(x.ledger && x.ledger.good));
+    return `${words} ${names(others)}.${!open.length ? "" : open.some((x) => !x.ledger) ? " Nobody has confirmed yet who signed the other: ask the Ledger about the keys." : " The Ledger's answer about the other's key needs a look first."}`;
+  };
+  for (const r of rows) r.flags = [];
+  const files = same(rows.filter((r) => r.sha256), (r) => r.sha256, (o) => `The same file as ${names(o)}.`).filter(holds);
+  const once = same(files, (r) => r.cert.did && r.cert.id && [r.cert.did, r.cert.id, r.cert.covers, r.cert.about].join(" "), (o) => `The same certificate as ${names(o)}, in another form or issued again.`);
+  same(once, (r) => r.cert.covers, claim("Covers the very same text as"));
+  same(once, (r) => r.cert.about && `${r.record} ${r.cert.about}`, claim("Another certificate of the same writing record as"));
+}
+// The keys, numbered as they first appear. A certificate can show that its key replaced another (section 12.2), and then the
+// two are one signer: said once the Ledger has confirmed both.
+function number(rows) {
+  const signed = rows.filter((r) => (r.outcome === "valid" || r.outcome === "indeterminate") && r.cert.did);
+  const keys = [...new Set(signed.map((r) => r.cert.did))];
+  for (const r of signed) { r.key = keys.indexOf(r.cert.did) + 1; r.sharing = signed.filter((x) => x.cert.did === r.cert.did).length; }
+  const pairs = signed.flatMap((r) => r.earlier.filter((k) => keys.includes(k.did)).map((k) => ({ from: keys.indexOf(k.did) + 1, to: r.key, sure: Boolean(r.ledger && r.ledger.good) })));
+  for (const r of signed) {
+    r.kin = [];
+    for (const p of pairs) {
+      const text = p.to === r.key ? `replaced Key ${p.from}` : p.from === r.key ? `replaced by Key ${p.to}` : "";
+      if (text && !(r.kin.some((t) => t.startsWith(text)))) r.kin.push(pairs.some((q) => q.from === p.from && q.to === p.to && q.sure) ? `${text}: one signer` : `${text}, says a certificate`);
+    }
+  }
 }
 
 // ---- The table. Every word of it comes from the files or the verifier and is written as text.
 const needsLook = (r) => r.outcome !== "valid" || r.flags.length > 0 || (r.ledger && !r.ledger.good) || r.time === "Nobody but the issuer yet";
 const SHARES = [["human_typed", "typed"], ["imported", "brought in"], ["tool_generated", "written by a tool"], ["tool_edited", "changed by a tool"]];
-const share = (r, k) => (r.key !== undefined && r.cert.shares && /^\d{1,3}(\.\d+)?$/.test(r.cert.shares[k]) ? r.cert.shares[k] : "");
+const share = (r, k) => (r.key !== undefined && holds(r) && r.cert.shares && /^\d{1,3}(\.\d+)?$/.test(r.cert.shares[k]) ? r.cert.shares[k] : "");
 const shares = (r) => SHARES.filter(([k]) => share(r, k)).map(([k, word]) => `${share(r, k)}% ${word}`);
 const stamp = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`; };
 const reason = (text) => (text.length > 300 ? `${text.slice(0, 300)}...` : text);
+const wordOf = (r) => (refused(r) ? "Not the Ledger's" : r.word);
 function rowOf(r) {
   const cell = (of, ...kids) => el("td", { "data-of": of }, ...kids);
   const small = (text) => el("small", { text });
-  const tone = { valid: "pass", invalid: "fail" }[r.outcome] || "warn";
-  const verdict = cell("Verdict", el("span", { class: `status ${tone}`, text: r.word }), ...r.why.slice(0, 3).map((t) => small(reason(t))), ...r.flags.map(small));
+  const tone = refused(r) ? "fail" : r.ledger && !r.ledger.good ? "warn" : { valid: "pass", invalid: "fail" }[r.outcome] || "warn";
+  const verdict = cell("Verdict", el("span", { class: `status ${tone}`, text: wordOf(r) }), ...(refused(r) ? [small("The certificate holds together, but the Ledger did not issue it. Anyone can make one like it.")] : []), ...r.why.slice(0, 3).map((t) => small(reason(t))), ...r.flags.map(small));
   const key = cell("Signing key");
   if (r.key) {
-    key.append(el("span", { text: `Key ${r.key}` }), small(r.sharing > 1 ? `signed ${r.sharing} of these` : "signed only this one"));
+    key.append(el("span", { text: `Key ${r.key}` }), small(r.sharing > 1 ? `signed ${r.sharing} of these` : "signed only this one"), ...r.kin.map(small));
     if (r.ledger) key.append(el("span", { class: `status ${r.ledger.good ? "pass" : "fail"}`, text: r.ledger.word }), ...(r.ledger.good ? [] : [small(r.ledger.text)]));
   }
-  const holds = r.key !== undefined;
-  const tr = el("tr", { class: r.outcome === "invalid" || (r.ledger && r.ledger.word === "No.") ? "bad" : needsLook(r) ? "look" : "" }, el("td", { text: r.name }), verdict,
-    cell("Issued", el("span", { text: holds ? stamp(r.cert.issued) : "" })), cell("Time fixed by", el("span", { text: holds ? r.time || "" : "" })),
+  const known = r.key !== undefined && holds(r);
+  const tr = el("tr", { class: r.outcome === "invalid" || refused(r) ? "bad" : needsLook(r) ? "look" : "" }, el("td", { text: r.name }), verdict,
+    cell("Issued", el("span", { text: known ? stamp(r.cert.issued) : "" })), cell("Time fixed by", el("span", { text: known ? r.time || "" : "" })),
     cell("How it was written", el("span", { text: shares(r).join(", ") })), key,
-    cell("Certified text, SHA-256", el("span", { class: "mono", text: holds && r.cert.covers ? r.cert.covers.slice(0, 12) : "" })));
+    cell("Certified text, SHA-256", el("span", { class: "mono", text: known && r.cert.covers ? r.cert.covers.slice(0, 12) : "" })));
   for (const td of tr.children) if (!td.textContent) td.classList.add("none"); // a phone lists the cells one below another
   return tr;
 }
 const HEADS = ["File", "Verdict", "Issued", "Time fixed by", "How it was written", "Signing key", "Certified text, SHA-256"];
-const table = (rows) => rows.map((r) => [r.name, r.word, r.why.join(" "), r.flags.join(" "), r.key ? r.cert.issued : "", r.time || "", ...SHARES.map(([k]) => share(r, k)),
+const table = (rows) => rows.map((r) => [r.name, wordOf(r), r.why.join(" "), [...r.flags, ...(r.kin || []).map((k) => `Its key ${k}.`)].join(" "), r.key ? r.cert.issued : "", r.time || "", ...SHARES.map(([k]) => share(r, k)),
   r.key ? r.cert.did : "", r.ledger ? `${r.ledger.word} ${r.ledger.text}` : r.key ? "Not asked" : "", r.key ? r.cert.covers || "" : "", r.key ? r.cert.about || "" : "", r.sha256 || "", r.checked || "", `fm-verify ${site.fmverify.version}`]);
 const COLUMNS = ["File", "Verdict", "Why", "Also", "Issued", "Time fixed by", "Typed, %", "Brought in, %", "Written by a tool, %", "Changed by a tool, %", "Signing key",
   "Did the Ledger make the key?", "Certified text, SHA-256", "Writing record", "This file, SHA-256", "Checked at", "Checked with"];
 function show(rows, skipped, left, missing) {
-  const count = (o) => rows.filter((r) => r.outcome === o).length;
-  const body = el("tbody"), only = el("input", { type: "checkbox", id: "only" }), looks = rows.filter(needsLook).length;
-  const saved = el("span");
+  number(rows);
+  const count = (o) => rows.filter((r) => r.outcome === o && !refused(r)).length;
+  const body = el("tbody"), only = el("input", { type: "checkbox", id: "only" }), looks = el("span");
+  const saved = el("span"), sum = el("p", { class: "sum", id: "sum" });
   const fill = () => {
+    number(rows);
+    across(rows);
+    looks.textContent = ` Show only the ${rows.filter(needsLook).length} that need a look`;
+    sum.textContent = `${[[count("valid"), "valid"], [count("invalid"), "not valid"], [rows.filter(refused).length, "not issued by the Ledger"],
+      [count("indeterminate"), "could not be settled"], [count("unread"), "not read as a certificate"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ")}.`;
     body.replaceChildren(...rows.filter((r) => !only.checked || needsLook(r)).map(rowOf));
     saved.replaceChildren(download("certificates.csv", csv([COLUMNS, ...table(rows)]), "text/csv"));
   };
   only.addEventListener("change", fill);
-  const out = [el("h2", { text: "The results" }), el("p", { class: "sum", id: "sum", text: [[count("valid"), "valid"], [count("invalid"), "not valid"],
-    [count("indeterminate"), "could not be settled"], [count("unread"), "not read as a certificate"]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ") + "." })];
+  const out = [el("h2", { text: "The results" }), sum];
   if (left) out.push(el("p", { class: "err", text: `You stopped the check. ${plural(left, "file was", "files were")} not checked and ${left === 1 ? "is" : "are"} not in this table.` }));
   if (missing.length) out.push(el("p", { class: "err", id: "missing", text: `${plural(missing.length, "Bitcoin block")} could not be had from both explorers: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ", and more" : ""}. That can be the explorers or your connection, or a certificate that names no real block. Press Check again to ask for ${missing.length === 1 ? "it" : "them"} once more.` }));
   if (skipped.length) out.push(el("p", { class: "muted", text: `${plural(skipped.length, "other file was", "other files were")} not looked at: ${skipped.slice(0, 5).join(", ")}${skipped.length > 5 ? ", and more" : ""}. This page takes PDF and JSON files.` }));
@@ -307,15 +337,23 @@ function show(rows, skipped, left, missing) {
     const button = el("button", { type: "button", id: "ask-keys", text: `Ask the Ledger about ${dids.length === 1 ? "the key" : `the ${dids.length} keys`}` });
     button.addEventListener("click", async () => {
       button.disabled = true;
+      // Each key once a round, a failure too: a Ledger that does not answer is not asked 500 times.
       const known = new Map();
-      let missed = 0;
+      let missed = 0, down = 0;
+      const ask = (did) => {
+        if (!known.has(did)) {
+          known.set(did, down >= 3 ? Promise.reject(new Error("the Ledger does not answer")) : askKey(did).then((k) => { down = 0; return k; }, (e) => { down += 1; throw e; }));
+          known.get(did).catch(() => {});
+        }
+        return known.get(did);
+      };
       for (const r of rows.filter((x) => x.key)) {
-        answer.textContent = `Asking. ${plural(known.size, "key")} answered.`;
+        answer.textContent = `Asking. ${plural(known.size, "key")} asked about.`;
         try {
-          const said = await askAbout(async (did) => { if (!known.has(did)) known.set(did, await askKey(did)); return known.get(did); }, r.cert.did, r.cert.issued, r.earlier, r.fixed);
+          const said = await askAbout(ask, r.cert.did, r.cert.issued, r.earlier, r.fixed);
           const worst = said.find(([ok, word]) => !ok && word === "No.") || said.find(([ok]) => !ok) || said[0];
           r.ledger = { good: worst[0], word: worst[1], text: worst[2] };
-        } catch { missed += 1; }
+        } catch { missed += 1; r.ledger = undefined; }
       }
       const bad = rows.filter((r) => r.ledger && !r.ledger.good).length;
       answer.textContent = `${bad ? `${plural(bad, "certificate needs", "certificates need")} a look because of a key.` : missed ? "" : "The Ledger made every key."} `
@@ -327,12 +365,13 @@ function show(rows, skipped, left, missing) {
     out.push(el("div", { class: "note" }, el("h3", { text: "Whose keys are they?" }), el("p", { text: "Anyone can make a key and sign a certificate with it, under any name. Valid means that the certificate holds together, not that the Ledger issued it. Ask the Ledger before you rely on these." }),
       el("p", {}, button), el("p", { class: "muted", text: `This sends the keys to ${KEYS_NOTE}` }), answer));
   }
-  out.push(el("p", { class: "row" }, el("label", {}, only, el("span", { text: ` Show only the ${looks} that need a look` })), el("span", {}, el("span", { text: "Save the table: " }), saved)));
+  out.push(el("p", { class: "row" }, el("label", {}, only, looks), el("span", {}, el("span", { text: "Save the table: " }), saved)));
   out.push(el("div", { class: "scroll wide", tabindex: "0", role: "region", "aria-label": "The certificates" }, el("table", { class: "table found" },
     el("thead", {}, el("tr", {}, ...HEADS.map((h) => el("th", { scope: "col", text: h })))), body)));
   out.push(el("div", { class: "note" }, el("h3", { text: "What this table says" }),
     el("p", { text: "Each verdict is the verifier's, the same as for one certificate alone. It says that the certificate holds, not that the application is good, true or its author's own." }),
-    el("p", { text: "This page adds what shows only across the files: the same file twice, two certificates for the same text or the same writing record, and which certificates one key signed. Usually one key is one company." }),
+    el("p", { text: "This page adds what shows only across the files: the same file or certificate twice, two certificates for the same text or the same writing record, and which certificates one key signed. Usually one key is one company, until it is replaced." }),
+    el("p", { text: "No mark is no proof of a difference: the same words saved as another file have another hash, so only the very same file is noticed." }),
     el("p", { text: "The shares count characters of the certified text by how they entered the writing environment. \"Typed\" does not say who thought of the words, and \"brought in\" can be the author's own earlier text." }),
     el("p", {}, el("span", { text: "To compare an application with its certified text, or to see every check, " }), el("a", { href: "./#check", text: "check that certificate alone" }), el("span", { text: "." }))));
   $("result").replaceChildren(...out);
@@ -353,15 +392,22 @@ $("check").addEventListener("submit", async (e) => {
   $("result").hidden = true;
   try {
     const { py } = await pyodide;
-    const beside = new Map(given.filter((f) => /\.sig$/i.test(f.name)).map((f) => [pathOf(f).replace(/\.sig$/i, "").toLowerCase(), f]));
+    // The signature beside each JSON file by its name. Two files of one name leave it open whose it is: null.
+    const beside = new Map(), json = new Set();
+    for (const f of given) {
+      if (/\.sig$/i.test(f.name)) beside.set(baseOf(f), beside.has(baseOf(f)) ? null : f);
+    }
+    for (const f of list) if (/\.json$/i.test(f.name)) { if (json.has(baseOf(f)) && beside.has(baseOf(f))) beside.set(baseOf(f), null); json.add(baseOf(f)); }
+    // A file made to break the page breaks its own row only.
+    const broken = (row, e) => Object.assign(row, { outcome: "unread", word: "Could not be read", key: undefined, file: undefined, why: [`This page could not read it: ${String(e && e.message || e).slice(0, 200)}`] });
     const rows = [];
     $("progress").max = 2 * list.length;
     for (const [i, f] of list.entries()) {
       if (stopped) break;
-      say(`Reading ${i + 1} of ${list.length}: ${pathOf(f)}`);
+      say(`Reading ${i + 1} of ${list.length}: ${shown(f)}`);
       $("progress").value = i;
       await breathe();
-      rows.push(await readOne(py, f, beside));
+      try { rows.push(await readOne(py, f, beside)); } catch (x) { rows.push(broken({ name: shown(f), flags: [], earlier: [] }, x)); }
     }
     const heights = [...new Set(rows.flatMap((r) => r.heights || []))].sort((p, q) => p - q);
     const missing = stopped ? [] : await fetchHeaders(heights);
@@ -372,14 +418,13 @@ $("check").addEventListener("submit", async (e) => {
       say(`Checking ${done + 1} of ${rows.length}: ${r.name}`);
       $("progress").value = list.length + done;
       await breathe();
-      if (r.file) await checkOne(py, r, roots);
+      try { if (r.file) await checkOne(py, r, roots); } catch (x) { broken(r, x); }
       done += 1;
     }
     const whole = rows.slice(0, done);
-    across(whole);
-    show(whole, given.filter((f) => !/\.(pdf|json|sig)$/i.test(f.name)).map(pathOf), list.length - done, missing);
+    show(whole, given.filter((f) => !/\.(pdf|json|sig)$/i.test(f.name)).map(shown), list.length - done, missing);
     say(stopped ? "Stopped." : `Done: ${plural(done, "file")}.`);
-    window.RESULTS = whole.map((r) => ({ name: r.name, outcome: r.outcome, word: r.word, why: r.why, flags: r.flags, time: r.time, key: r.key }));
+    window.RESULTS = whole.map((r) => ({ name: r.name, outcome: r.outcome, word: r.word, why: r.why, flags: r.flags, time: r.time, key: r.key, kin: r.kin }));
     $("result").focus({ preventScroll: true });
   } catch (x) {
     const text = String(x && x.message || x);

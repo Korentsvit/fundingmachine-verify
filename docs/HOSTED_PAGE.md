@@ -707,10 +707,16 @@ A funder closes a call with hundreds of applications. This page checks up to
    alone; one naming more than 12 blocks is sent to the page of section 12.
    The files are checked one after another and the reader can stop.
 3. **What only shows across the files** is the page's own work and no
-   verdict: the same file twice, two certificates for the same text or the
-   same writing record, and which certificates one key signed. Nothing is
-   compared for a certificate that is not valid, because nobody vouches for
-   its words, and none of its figures are shown.
+   verdict: the same file twice; the same certificate in another form or
+   issued again; two certificates for the same text or the same writing
+   record; and which certificates one key signed, a replaced key counted as
+   one signer once the Ledger has confirmed both. Nothing is compared for a
+   certificate that is not valid, because nobody vouches for its words, and
+   none of its figures are shown. Anyone can sign a certificate that names a
+   rival's text, so a mark says that nobody has confirmed the other's key
+   until the Ledger has, and is taken back when the Ledger did not make it.
+   Each file is read on its own: one made to break the page breaks its own
+   row. File names are shown without characters that hide or turn text.
 4. **The table**: the verdict with the reasons, the date of issue, what fixes
    the time (Bitcoin, time-stamping authorities, or nobody but the issuer
    yet), the shares by origin as signed, the key, and the certified text's
@@ -718,6 +724,9 @@ A funder closes a call with hundreds of applications. This page checks up to
    time or a doubtful key counts as needing a look. The CSV file holds the
    same with whole hashes, and no cell can start a formula.
 5. **The keys.** One button asks the Ledger about every key, each once, by the
-   rules of section 12.2. Nothing is asked before.
+   rules of section 12.2, and gives up after three failures in a row.
+   Nothing is asked before. A certificate whose key the Ledger did not make
+   is no longer counted or shown as valid, here and in the CSV file: it is
+   "Not the Ledger's".
 6. No file, file name or hash leaves the tab. The explorers learn the block
    heights, and the Ledger, once asked, the keys.
