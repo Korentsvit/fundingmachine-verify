@@ -375,7 +375,7 @@ const STEPS = [
   { title: "The writing history", ids: /\.(chain|authorship_map|chain_statements|index|versions)$/,
     holds: "The events you gave follow one another unbroken and say what the certificate says.",
     none: () => "You gave no events, so what the certificate says of the writing itself rests on the issuer's signature." },
-  { title: "Who wrote which part", ids: /\.(authorship_file|authorship_text)$/, only: true,
+  { title: "How this text was written", ids: /\.(authorship_file|authorship_text)$/, only: true,
     holds: "The map is the one the issuer signed, and its parts fit your document. The text is marked above.", none: () => "" },
 ];
 function stepOf(checks) {
@@ -439,7 +439,7 @@ function marked(verdict, bytes, issuer) {
       el("td", { text: (p.end - p.start).toLocaleString("en-GB") }), el("td", { class: "said", text: said })));
   }
   const head = el("tr", {}, ...["Statement", "Origin", "Characters", "Text"].map((h) => el("th", { scope: "col", text: h })));
-  return [el("h2", { text: "Who wrote which part" }), ...(issuer ? [whoseKey("These marks are worth as much as the key that signed them.", issuer)] : []), key, words,
+  return [el("h2", { text: "How this text was written" }), ...(issuer ? [whoseKey("These marks are worth as much as the key that signed them.", issuer)] : []), key, words,
     el("details", {}, el("summary", { text: `The same as a table: ${parts.length} ${parts.length === 1 ? "part" : "parts"} in ${statements} ${statements === 1 ? "statement" : "statements"}` }),
       el("div", { class: "scroll" }, el("table", { class: "table" }, el("thead", {}, head), body))),
     el("div", { class: "note" }, el("h3", { text: "What this shows" }), el("p", { text: "Where each part entered this writing environment, as the issuer recorded and signed it. The signed map holds lengths, not words: "
