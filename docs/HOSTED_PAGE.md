@@ -520,7 +520,24 @@ Bitcoin block and the writing history.
   whom, and that nothing else is. Only a 404 that says `key_unknown` is "no";
   an answer about another key, in another form, or none is "not checked",
   which says nothing about the key. The answer is the Ledger's word: it
-  stands beside the verdict and never changes it.
+  stands beside the verdict and never changes it. Where the signing key was
+  replaced after the hour was sealed, the same press asks about the issuer's
+  key first, then each earlier key the certificate rests on, and stops at the
+  first one the Ledger did not make. A forged handover passes every offline
+  rule and fails there.
+* **What a replaced key's answer means.** A stolen key can write any date it
+  likes, but nobody can make an outside proof in the past. So where the
+  Ledger has stopped using the key that signed the hour's root, the first
+  proof from outside (a token that held, or the time of the Bitcoin block)
+  must be no later than a day after the key's `until`, or the recorded leak
+  if that is earlier. The day is this page's allowance: an hour is sealed and
+  anchored after it ends, and Bitcoin takes hours more. A later proof, or
+  none for the issuer's own replaced key, is "Take care". So is a handover
+  later than its signer's `until`, and any leak of an earlier key; where the
+  certificate and the Ledger record different leaks, the earlier counts, and
+  a handover at or after it is "No". A doubt never ends the questions, and
+  the worst answer comes first. `tools/pyodide/page/keys_test.mjs` holds each
+  of these rules.
 * A document can be signed again. Given the later events too, the statement
   says which of the signatures the certificate belongs to; later events are
   never held against it.
@@ -602,6 +619,7 @@ section 11.6 and under the same policy. It checks:
 * one figure changed after signing, one explorer disagreeing, another
   document, and a file that is no certificate: none is valid;
 * a certificate with no root yet;
+* many certificates in one drop (section 14);
 * the authorship map, in its own file and in the PDF: every part marked as
   the map has it, on a phone's width too, and none after an altered map; and
   several files in one drop, each taken for what it is;
@@ -673,3 +691,33 @@ The certificate page (section 12) therefore compares the two word by word.
 over 1,500 random edits the words left as equal are equal, every word is
 counted once, and "the same" is said only of the same words. The browser run
 covers the rest under the page's policy, on a phone's width.
+
+## 14. Many certificates in one drop (`many.html`)
+
+A funder closes a call with hundreds of applications. This page checks up to
+500 certificates at a time and gives one table and one CSV file.
+
+1. **What is read.** PDF and JSON files, chosen, dropped, or a folder with
+   the folders in it. A record certificate as JSON needs the `.sig` file of
+   the same name beside it. Other files are named and not looked at.
+2. **Each verdict** is the verifier's, for the certificate alone, exactly as
+   in section 12: same wheel, same shipped roots, and both block explorers
+   for each block. A block that either explorer does not give is left out and
+   named, so that one certificate naming no real block leaves the others
+   alone; one naming more than 12 blocks is sent to the page of section 12.
+   The files are checked one after another and the reader can stop.
+3. **What only shows across the files** is the page's own work and no
+   verdict: the same file twice, two certificates for the same text or the
+   same writing record, and which certificates one key signed. Nothing is
+   compared for a certificate that is not valid, because nobody vouches for
+   its words, and none of its figures are shown.
+4. **The table**: the verdict with the reasons, the date of issue, what fixes
+   the time (Bitcoin, time-stamping authorities, or nobody but the issuer
+   yet), the shares by origin as signed, the key, and the certified text's
+   hash. A certificate that is not valid, repeats another, has no outside
+   time or a doubtful key counts as needing a look. The CSV file holds the
+   same with whole hashes, and no cell can start a formula.
+5. **The keys.** One button asks the Ledger about every key, each once, by the
+   rules of section 12.2. Nothing is asked before.
+6. No file, file name or hash leaves the tab. The explorers learn the block
+   heights, and the Ledger, once asked, the keys.

@@ -696,6 +696,26 @@ def build_acceptance() -> None:
          hour=hour_record(stated_first="2026-10-16T09:04:00.000Z"))
 
 
+def handover(keys: list, times: list[str], tenant_id: str = "fixture", leaks: tuple = (), signers: list | None = None) -> dict:
+    """The ``key_handover`` of ledger-certificate/v0.3 and record-certificate/v0.2 (the Ledger's docs/KEYS.md, Rotating
+    a tenant key): each key of ``keys`` makes the next one active at its time in ``times``. ``signers`` signs in their place."""
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+
+    from fmverify import jcs
+
+    raws = [k.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw) for k in keys]
+    b64url = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+    events = []
+    for n, at in enumerate(times):
+        statement = {"contract": "ledger-key-event/v0", "tenant_id": tenant_id, "key_id": sha256(raws[n + 1]).hex(), "public_key": b64url(raws[n + 1]),
+                     "event": "activated", "previous_key_id": sha256(raws[n]).hex(), "at": at}
+        sig = (signers or keys)[n].sign(("ledger-key-event/v0:" + sha256(jcs.dumps(statement)).hex()).encode())
+        events.append({"statement": statement, "sig": b64url(sig), "signer_compromised_at": leaks[n] if n < len(leaks) else None})
+    return {"root_public_key": b64url(raws[0]), "events": events}
+
+
 def build_certificates(writer, prefix: str = "", headers_name: str = "certificate-headers-0-5.bin", fresh: bool = True,
                        core_only: bool = False) -> None:
     """ledger-certificate/v0 credentials, issued here from the Provenance Ledger
@@ -809,7 +829,7 @@ def build_certificates(writer, prefix: str = "", headers_name: str = "certificat
 
     def issue(subj: dict, signer=tenant, vm_did: str | None = None) -> dict:
         cred = {"@context": ["https://www.w3.org/ns/credentials/v2"], "id": "urn:uuid:3c2f1e0d-0000-4000-8000-00000000c0de",
-                "type": ["VerifiableCredential", "ProvenanceCertificate"], "issuer": {"id": did, "name": "Provenance Ledger"},
+                "type": ["VerifiableCredential", "ProvenanceCertificate"], "issuer": {"id": vm_did or did, "name": "Provenance Ledger"},
                 "validFrom": "2026-10-16T09:10:00.000Z", "credentialSubject": subj}
         vm = vm_did or did
         config = {"type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022", "created": "2026-10-16T09:10:00.000Z",
@@ -926,6 +946,45 @@ def build_certificates(writer, prefix: str = "", headers_name: str = "certificat
              events_doc=grown.events)
     if core_only:
         return
+    # ledger-certificate/v0.3 (Version 0.3): the tenant's key was replaced after the hour was sealed. The key that signed
+    # the hour's root is the fixture tenant's, and the certificate's is the last one the handover makes active.
+    second, third = key("fm-verify test tenant key, second"), key("fm-verify test tenant key, third")
+    v03 = {**subject, "contract": "ledger-certificate/v0.3", "signature_meaning": SIGNATURE_MEANING, "eidas_statement": EIDAS_STATEMENT}
+    one, two = "2026-10-16T09:05:00.000Z", "2026-10-16T09:08:00.000Z"
+
+    def handed(name: str, description: str, given: dict | None, last=second, fails: str | None = "certificate.root_record",
+               subj: dict = v03, **more) -> None:
+        cred = issue({**subj, "key_handover": given} if given else subj, signer=last, vm_did=ed25519_did_key(raw(last)))
+        case(name, cred, {"description": description, "outcome": "invalid" if fails else "valid", **({"failing": [fails]} if fails else {}),
+                          "since": "0.6.0"}, **more)
+
+    good = handover([tenant, second], [one])
+    handed("cert-v0.3-one-handover", "A ledger-certificate/v0.3 certificate: the key that signed the hour's root handed over to the "
+           "issuer's", good, fails=None)
+    handed("cert-v0.3-two-handovers", "Two handovers, the first key reported leaked after it had signed its own, with the event chain",
+           handover([tenant, second, third], [one, two], leaks=(two,)), last=third, fails=None, events_doc=chain_events)
+    handed("cert-v0.3-not-anchored-yet", "Two handovers, in a certificate issued before its hour was anchored",
+           handover([tenant, second, third], [one, two]), last=third, fails=None,
+           subj={**v03, "ledger_root": {**v03["ledger_root"], "anchor": None}})
+    handed("cert-v0.3-handover-missing", "A v0.3 certificate without the handover its contract requires", None)
+    handed("cert-v0.3-no-root", "A v0.3 certificate whose hour has no root: there is nothing to hand over from", good,
+           subj={**v03, "ledger_root": None})
+    handed("cert-v0.3-signed-by-the-new-key", "The handover is signed by the key it makes active, not by the one it ends",
+           handover([tenant, second], [one], signers=[second]))
+    handed("cert-v0.3-another-tenants", "The handover names another tenant than the root record",
+           handover([tenant, second], [one], tenant_id="other"))
+    handed("cert-v0.3-inside-the-hour", "The first key had handed over before the end of the hour it sealed",
+           handover([tenant, second], ["2026-10-16T08:59:59.999Z"]))
+    handed("cert-v0.3-after-the-certificate", "The handover is later than the certificate", handover([tenant, second], ["2026-10-16T09:10:00.001Z"]))
+    handed("cert-v0.3-by-a-leaked-key", "The first key was reported leaked at the very moment it handed over: that does not count",
+           handover([tenant, second], [one], leaks=(one,)))
+    handed("cert-v0.3-does-not-reach-the-issuer", "The handover leads to another key than the issuer's", good, last=third)
+    handed("cert-v0.3-another-root-key", "The handover starts from another key than the one the root record names",
+           handover([other, second], [one]))
+    handed("cert-v0.3-no-handover-needed", "A v0.3 certificate whose root the issuer's own key signed: a handover of nothing",
+           handover([tenant, second, tenant], [one, two]), last=tenant)
+    handed("cert-v0.2-another-root-key", "A v0.2 certificate whose root an earlier key signed: v0.2 has no handover to explain it", None,
+           subj={**v03, "contract": "ledger-certificate/v0.2"})
     case("tools-omitted", issue(variant(tools=[])),
          {"description": "The issuer signed a certificate naming no tool, where the chain records one", "outcome": "invalid",
           "failing": ["certificate.chain_statements"]}, events_doc=chain_events)
@@ -1285,6 +1344,38 @@ def build_record_certificates(writer) -> None:
                                                             "submission-index/v0.1, which lists certificates of either version",
                                               "outcome": "valid"},
          index=others + [entry(cert, body), entry(cert01, body01)], index_contract="submission-index/v0.1")
+
+    # record-certificate/v0.2 (Version 0.2): the tenant's key was replaced after the hour was sealed. The pseudonym stays
+    # the first key's.
+    second, third = key("fm-verify record certificate tenant key, second"), key("fm-verify record certificate tenant key, third")
+    one, two = "2026-10-16T09:20:00.000Z", "2026-10-16T09:40:00.000Z"
+
+    def handed(given: dict | None, last=second) -> dict:
+        return {**cert01, "contract": "record-certificate/v0.2", "certificate_id": "urn:uuid:5e1f0c2a-0000-4000-8000-00000000c0e2",
+                "issuer": {"name": "Provenance Ledger", "public_key": raw(last).hex(), "key_id": sha256(raw(last)).hex()},
+                **({"key_handover": given} if given else {})}
+
+    good = handed(handover([tenant, second], [one]))
+    case("v0.2-one-handover", good, {"description": "A record-certificate/v0.2 certificate, listed in submission-index/v0.2: the key that "
+                                                    "signed the hour's root record handed over to the issuer's", "outcome": "valid", "since": "0.6.0"},
+         body_sig=signed(good, second), index=others + [entry(cert, body), entry(good, signed(good, second)[0])], index_contract="submission-index/v0.2")
+    twice = handed(handover([tenant, second, third], [one, two], leaks=(two,)), last=third)
+    case("v0.2-two-handovers", twice, {"description": "Two handovers, the first key reported leaked after it had signed its own",
+                                       "outcome": "valid", "since": "0.6.0"}, body_sig=signed(twice, third))
+    for name, description, given, fails in (
+            ("v0.2-handover-missing", "A v0.2 certificate without the handover its contract requires", None, "schema"),
+            ("v0.2-signed-by-the-new-key", "The handover is signed by the key it makes active, not by the one it ends",
+             handover([tenant, second], [one], signers=[second]), "root_record"),
+            ("v0.2-by-a-leaked-key", "The first key was reported leaked before it handed over: that does not count",
+             handover([tenant, second], [one], leaks=("2026-10-16T09:19:59.000Z",)), "root_record"),
+            ("v0.2-inside-the-hour", "The first key had handed over before the end of the hour it sealed",
+             handover([tenant, second], ["2026-10-16T08:30:00.000Z"]), "root_record")):
+        bad = handed(given)
+        case(name, bad, {"description": description, "outcome": "invalid", "failing": [f"record_certificate.{fails}"], "since": "0.6.0"},
+             body_sig=signed(bad, second))
+    case("v0.1-carrying-a-handover", {**good, "contract": "record-certificate/v0.1"},
+         {"description": "A v0.1 certificate carrying a handover: only v0.2 has one", "outcome": "invalid",
+          "failing": ["record_certificate.schema"], "since": "0.6.0"}, body_sig=signed({**good, "contract": "record-certificate/v0.1"}, second))
 
 
 def main() -> None:

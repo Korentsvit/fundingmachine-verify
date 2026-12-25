@@ -7,9 +7,10 @@
 // CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
 // document.txt, events.json), as a company would hand them over. AUTHORSHIP_PDF is a certificate PDF that carries the
 // full authorship map and the text it covers.
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import { TWO_TEXTS, docx } from "./docx.mjs";
 
 const [address, out, given, authorship, chrome] = process.argv.slice(2);
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
@@ -57,6 +58,27 @@ await run("a certificate with its document and events, dropped in as a company w
   want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
   const short = (v.checks || []).filter((c) => c.status !== "pass").map((c) => `${c.id}: ${c.status}`);
   want(!short.length, `not every check passed: ${short.join(", ")}`);
+  // The application as a funder might get it: the certified text, and the same with one word changed.
+  const text = readFileSync(join(given, "document.txt"), "utf8"), word = text.match(/\p{L}{5,}/u)[0];
+  const compared = async (body) => {
+    await page.evaluate(() => { window.COMPARED = undefined; });
+    await page.fill("#received-text", body);
+    await page.click("#compare");
+    await page.waitForFunction(() => window.COMPARED, null, { timeout: 60000 });
+    return page.evaluate(() => window.COMPARED);
+  };
+  const same = await compared(text), changed = await compared(text.replace(word, "9999"));
+  want(same.outcome === "same" && changed.outcome === "differs" && changed.kinds.join() === "changed", `the comparison: ${JSON.stringify([same, changed])}`);
+  // And as a Word file: the same words, and then with a paragraph only some versions of Word show.
+  const word_file = async (name, buffer) => {
+    await page.evaluate(() => { window.COMPARED = undefined; });
+    await page.setInputFiles("#received", { name, mimeType: "application/octet-stream", buffer });
+    await page.waitForFunction(() => window.COMPARED, null, { timeout: 60000 });
+    return page.evaluate(() => document.getElementById("comparison").innerText);
+  };
+  const as_word = await word_file("as sent.docx", docx(text.split("\n"))), doubtful = await word_file("two texts.docx", docx(text.split("\n"), TWO_TEXTS));
+  want(/The same words\./.test(as_word), `the text in a Word file: ${as_word.slice(0, 300)}`);
+  want(/This page cannot tell\./.test(doubtful) && !/The same words\./.test(doubtful), `a Word file that can show other words: ${doubtful.slice(0, 300)}`);
   await page.click("#ask-key");
   await page.waitForFunction(() => /^(Yes|No|Take care|Not checked)\./.test(document.getElementById("key-answer").textContent), null, { timeout: 30000 });
   const key = await page.textContent("#key-answer");
@@ -64,7 +86,7 @@ await run("a certificate with its document and events, dropped in as a company w
   await page.locator("#result").screenshot({ path: join(out, "handed-over.png") });
   const bitcoin = (v.checks || []).find((c) => c.id === "certificate.opentimestamps");
   want(bitcoin, "no Bitcoin check in the verdict");
-  return `${v.outcome}, ${(v.checks || []).length} checks passed; ${bitcoin ? bitcoin.detail || bitcoin.summary || "" : ""}`;
+  return `${v.outcome}, ${(v.checks || []).length} checks passed; one changed word found in the application; a Word file with two texts answered "This page cannot tell"; ${bitcoin ? bitcoin.detail || bitcoin.summary || "" : ""}`;
 });
 await run("one PDF that carries its text and its authorship map: every part marked by origin", "/#certificate", async (page, want) => {
   await page.setInputFiles("#certificate", authorship);
@@ -81,6 +103,22 @@ await run("one PDF that carries its text and its authorship map: every part mark
   want(/^No\. The Ledger did not make this key/.test(key), `a test key: ${key}`);
   return `${v.outcome}, ${marks} parts marked`;
 });
+if ((await fetch(`${address}/many.html`)).ok) await run("three certificates in one drop, one of them altered, and the keys asked about", "/many.html", async (page, want) => {
+  const cert = readFileSync(join(given, "certificate.json"));
+  await page.setInputFiles("#files", [["a.json", cert], ["b.json", Buffer.from(cert.toString("utf8").replace(/("doc_id":\s*")./, "$1x"))], ["c.pdf", readFileSync(authorship)]]
+    .map(([name, buffer]) => ({ name, mimeType: "application/octet-stream", buffer })));
+  await page.click("#go");
+  await page.waitForFunction(() => window.RESULTS, null, { timeout: 180000 });
+  const rows = await page.evaluate(() => window.RESULTS);
+  want(Array.isArray(rows) && rows.map((r) => r.outcome).join() === "valid,invalid,valid" && rows[0].time === "Bitcoin", JSON.stringify(rows));
+  await page.click("#ask-keys");
+  await page.waitForFunction(() => window.ASKED, null, { timeout: 60000 });
+  const asked = await page.evaluate(() => window.ASKED), cells = await page.locator(".found tbody tr").allTextContents();
+  want(asked.bad === 1 && asked.missed === 0 && /Yes\./.test(cells[0]) && /No\./.test(cells[2]), `${JSON.stringify(asked)}: ${cells.join(" | ")}`);
+  await page.locator("#result").screenshot({ path: join(out, "many.png") });
+  return "valid, not valid, valid; the test key marked";
+});
+else console.log("not run: many certificates in one drop, because the address does not serve many.html yet");
 await run("every anchor of the public mirror at the page's own commit, with the Ledger's record", "/anchors.html", async (page, want) => {
   const v = await verdict(page, 600000);
   const anchors = (v.checks || []).filter((c) => c.id.startsWith("anchor_set.") && c.data && c.data.verdict);

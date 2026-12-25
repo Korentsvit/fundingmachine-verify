@@ -105,7 +105,7 @@ textarea{font:inherit;display:block;margin:.75rem 0;width:100%;min-height:8rem;p
 <body>
 <main>
 <nav class="top" aria-label="Site"><strong>FundingMachine Verify</strong>
-  <a href="#check">Check a certificate</a><a href="#timeline">Anchors, day by day</a><a href="anchors.html">Check every anchor</a></nav>
+  <a href="#check">Check a certificate</a><a href="many.html">Check many at once</a><a href="#timeline">Anchors, day by day</a><a href="anchors.html">Check every anchor</a></nav>
 
 <h1>Check a certificate yourself</h1>
 <p class="lead">Give this page a Provenance Ledger certificate. It checks every link from the certificate to a Bitcoin block,
@@ -201,6 +201,7 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
 // Pyodide, from this page's own origin. Fetched from elsewhere: the block headers, once the reader presses Check.
 import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable, installLine,
   listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
+import { KEYS_NOTE, askAbout, askKey, enclosed, fixedAt, plural, readCertificate, prepare } from "./certificates.mjs";
 import { compare, csv } from "./compare.mjs";
 
 // A link to the anchors page from before this page took its address.
@@ -213,66 +214,13 @@ const ROLES = ["certificate", "document", "signature", "events", "authorship"];
 let light = () => {}; // set once the timeline is drawn; a certificate can be checked without it
 const log = (text) => $("log").append(el("li", { text }));
 
-// What the certificate names, read by the verifier's own reader, so that this page and the verdict never read two
-// different certificates out of one file.
-const READER = `
-import base64
-from importlib.util import find_spec
-from fmverify.base58 import ed25519_did_key
-from fmverify.pdf import extract
-page_reads_map = find_spec("fmverify.authorship") is not None
-def page_enclosed(b64, name):
-    return base64.b64encode(extract(base64.b64decode(b64), name)).decode()
-def page_read(b64):
-    raw = base64.b64decode(b64)
-    out = {"pdf": raw.startswith(b"%PDF-"), "contract": None, "proofs": []}
-    try:
-        c = json.loads((extract(raw) if out["pdf"] else raw).decode("utf-8"))
-    except Exception:
-        return json.dumps(out)
-    def at(o, *keys):
-        for k in keys:
-            o = o.get(k) if isinstance(o, dict) else None
-        return o
-    def text(v):
-        return v if isinstance(v, str) else None
-    s = at(c, "credentialSubject")
-    if isinstance(s, dict):
-        out["contract"] = text(s.get("contract"))
-        a = at(s, "ledger_root", "anchor")
-        out.update(has_root=isinstance(at(s, "ledger_root"), dict), has_anchor=isinstance(a, dict), anchor_root=text(at(a, "root")),
-                   issuer=text(at(c, "issuer", "id")), issued=text(at(c, "validFrom")), covers=text(at(s, "document", "exported_sha256")), scope=text(s.get("scope_statement")))
-        proof = at(a, "opentimestamps", "proof_b64")
-    else:
-        a = at(c, "anchor")
-        out.update(contract=text(at(c, "contract")), has_root=True, has_anchor=True, anchor_root=text(at(a, "root")),
-                   issuer=text(at(c, "issuer", "public_key")), issued=text(at(c, "issued_at")), covers=None, scope=text(at(c, "scope_statement")))
-        proof = at(a, "opentimestamps_b64")
-    if isinstance(proof, str):
-        out["proofs"] = [proof]
-    try: # the key as the Ledger names it: a record certificate gives it in hex
-        out["did"] = out["issuer"] if out["issuer"].startswith("did:key:") else ed25519_did_key(bytes.fromhex(out["issuer"]))
-    except Exception:
-        out["did"] = None
-    return json.dumps(out)
-`;
 const pyodide = loadVerifier().then(({ py, wheelHash }) => {
-  py.runPython(READER);
+  prepare(py);
   const readsMap = py.globals.get("page_reads_map"); // a pinned release from before v0.5.0 reads no map
   $("drop-authorship").hidden = !readsMap;
   window.verifyJson = (request) => verify(py, request); // the conformance run's way in (section 12.6)
   return { py, wheelHash, readsMap };
 });
-function enclosed(py, bytes, name) {
-  py.globals.set("CERTIFICATE", b64(bytes));
-  py.globals.set("ENCLOSED", name);
-  return Uint8Array.from(atob(py.runPython("page_enclosed(CERTIFICATE, ENCLOSED)")), (c) => c.charCodeAt(0));
-}
-function readCertificate(py, bytes) {
-  py.globals.set("CERTIFICATE", b64(bytes));
-  return JSON.parse(py.runPython("page_read(CERTIFICATE)"));
-}
-
 showBuild($("build-text"));
 pyodide.then(({ wheelHash }) => { showBuild($("build-text"), wheelHash); $("go").textContent = "Check"; $("go").disabled = false; },
   (e) => { $("go").textContent = "The verifier could not load"; log(`The verifier could not load: ${e}`); });
@@ -371,8 +319,10 @@ const STEPS = [
       + `${c.covers}.` : "This kind of certificate covers a writing record. It names no document file to compare.") },
   { title: "The issuer's signature", ids: /\.(proof|signature|contract|form|schema|parse|pdf|scope_statement|signature_statement|meaning|authorship_arithmetic|pseudonym|unknown_fields)$/,
     holds: "The issuer's key signed this certificate, and it has not changed since.", none: () => "No signature was checked." },
-  { title: "The hourly root", ids: /\.(root_record|inclusion|head_to_root)$/,
-    holds: "The record is under the root the issuer signed for its hour.", none: () => "The certificate carries no hourly root yet." },
+  { title: "The hourly root", ids: /\.(root_record|key_handover|inclusion|head_to_root)$/,
+    holds: (cs) => (cs.some((c) => /\.key_handover$/.test(c.id))
+      ? "The record is under the root signed for its hour. The issuer has replaced its key since, and the certificate shows how the earlier key handed over to today's."
+      : "The record is under the root the issuer signed for its hour."), none: () => "The certificate carries no hourly root yet." },
   { title: "The published anchor", ids: /\.(anchor_inclusion|anchor|record_to_anchor)$/,
     holds: "That hour's root is under an anchor.", none: () => "The certificate carries no anchor yet." },
   { title: "The time-stamping authorities", ids: /\.rfc3161\./,
@@ -459,47 +409,28 @@ function whoseKey(first, issuer) {
   return el("p", { class: "whose" }, el("strong", { text: "Whose key is it? " }), el("span", { text: `${first} Anyone can make a key and sign a certificate `
     + "with it, under any name. Compare this key with the one the company or the Ledger gives you: " }), el("code", { text: issuer }));
 }
-// Whether the Ledger made the key (its docs/KEYS.md, Is a key ours): asked only when the reader presses, and only for this
-// key. The answer is the Ledger's word, so it stands beside the verdict and changes nothing in it.
-const KEYS = "https://fundingmachine-ledger.vercel.app/api/keys";
-const day = (iso) => { const d = new Date(typeof iso === "string" ? iso : NaN); if (Number.isNaN(d.getTime())) throw new Error("a time in the answer cannot be read"); return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`; };
-async function askKey(did, issued) {
-  const r = await fetch(`${KEYS}?did=${encodeURIComponent(did)}`, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20000) });
-  const said = await r.json();
-  if (r.status === 404 && said && said.error && said.error.code === "key_unknown") {
-    return [false, "No.", "The Ledger did not make this key, so it did not issue this certificate."];
-  }
-  const k = r.status === 200 && said && said.contract === "ledger-keys/v0" && said.key;
-  if (!k || k.did !== did) throw new Error(`the Ledger answered in a way this page does not read (status ${r.status})`);
-  if (k.status === "active") return [true, "Yes.", "The Ledger made this key and signs with it today."];
-  if (k.status === "retired" && !(new Date(issued || NaN) <= new Date(k.until))) {
-    return [false, "Take care.", `The Ledger made this key and stopped signing with it on ${day(k.until)}. This certificate ${issued ? `says it was issued on ${day(issued)}, after that` : "does not say when it was issued"}. Ask the Ledger about it before you rely on it.`];
-  }
-  if (k.status === "retired") return [true, "Yes.", `The Ledger made this key and stopped signing with it on ${day(k.until)}. What it signed before then still counts.`];
-  if (k.status === "compromised") {
-    return [false, "Take care.", `The Ledger made this key, and the key leaked. The Ledger recorded the leak on ${day(k.compromised_at)}, and it can have happened earlier. `
-      + "Rely on this certificate only if its anchor shows that it existed before the leak."];
-  }
-  throw new Error("the Ledger gave a status this page does not know");
-}
 // What the Ledger answered about the key: true, false, or nothing yet. `told` lets the comparison say it.
 const KEY = { good: null, told: () => {} };
-function keyQuestion(did, issued) {
-  const button = el("button", { type: "button", class: "secondary", id: "ask-key", text: "Ask the Ledger whether it made this key" });
+function keyQuestion(did, issued, earlier, fixed) {
+  const button = el("button", { type: "button", class: "secondary", id: "ask-key", text: earlier.length ? "Ask the Ledger whether it made these keys" : "Ask the Ledger whether it made this key" });
   const answer = el("div", { id: "key-answer", role: "status" });
   button.addEventListener("click", async () => {
     button.disabled = true;
     answer.replaceChildren(el("p", { text: "Asking." }));
     try {
-      const [good, word, text] = await askKey(did, issued);
+      const said = await askAbout((d) => askKey(d), did, issued, earlier, fixed);
+      const good = said.every(([ok]) => ok);
       if (answer.isConnected) { KEY.good = good; KEY.told(); }
-      answer.replaceChildren(el("p", { class: good ? "" : "err" }, el("strong", { text: `${word} ` }), el("span", { text })));
+      // The worst answer first, so that no "Yes." stands above it.
+      said.sort((p, q) => p[0] - q[0]);
+      const shown = said.filter(([ok, , text], i) => !ok || said.findIndex((x) => x[2] === text) === i);
+      answer.replaceChildren(...shown.map(([ok, word, text]) => el("p", { class: ok ? "" : "err" }, el("strong", { text: `${word} ` }), el("span", { text }))));
     } catch (e) {
       answer.replaceChildren(el("p", {}, el("strong", { text: "Not checked. " }), el("span", { text: `The Ledger's answer could not be had: ${String(e && e.message || e)}. This says nothing about the key.` })));
     }
     button.disabled = false;
   });
-  return [button, el("p", { class: "muted", text: "This sends the key above to fundingmachine-ledger.vercel.app, FundingMachine's own server, which also sees your IP address. Nothing else is sent." }), answer];
+  return [button, el("p", { class: "muted", text: `This sends the key above${earlier.length ? ` and the ${plural(earlier.length, "earlier key")} named under "The hourly root"` : ""} to ${KEYS_NOTE}` }), answer];
 }
 // How far the certificate's time rests on anyone but its issuer: said beside the outcome, because a certificate
 // younger than its anchor is valid all the same.
@@ -640,7 +571,8 @@ async function render(verdict, x) {
   const box = el("div", { class: `outcome ${verdict.outcome}` }, el("div", { class: "word", text: verdict.outcome.toUpperCase() }),
     el("p", { text: verdict.statement }));
   const later = outside(verdict, x.cert);
-  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued) : []));
+  const replaced = verdict.checks.filter((c) => /\.key_handover$/.test(c.id)).flatMap((c) => c.data.keys);
+  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n"))) : []));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);
@@ -757,7 +689,6 @@ const LIGHT = "#8fe3d8", LINE = "#4f9d94", BLOCK = "#e9b872", GRID = "#22312f", 
 const dayText = (t, year) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
 const minuteText = (t) => `${dayText(t, true)}, ${new Date(t).toISOString().slice(11, 16)} UTC`;
 const waitText = (m) => (m === null ? "pending" : m < 1 ? "under a minute" : m < 90 ? `${Math.round(m)} minutes` : `${(m / 60).toFixed(1)} hours`);
-const plural = (n, one, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
 const record = JSON.parse(new TextDecoder().decode(await get(site.anchors_file).catch((e) => {
   $("fig-sum").textContent = "The anchors could not be read. Reload the page to try again.";

@@ -1,0 +1,19 @@
+{
+ "network": "regtest",
+ "headers_chain": [
+  {
+   "path": "../../bitcoin/regtest/record-certificate-headers-0-5.bin",
+   "start": 0
+  }
+ ],
+ "roots": [
+  "../../rfc3161/pki/root.pem",
+  "../../ledger-anchors/pki/second-root.pem"
+ ],
+ "description": "A v0.1 certificate carrying a handover: only v0.2 has one",
+ "outcome": "invalid",
+ "failing": [
+  "record_certificate.schema"
+ ],
+ "since": "0.6.0"
+}

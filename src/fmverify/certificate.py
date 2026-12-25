@@ -1,4 +1,4 @@
-"""Provenance Ledger certificates, contracts ledger-certificate/v0, v0.1 and v0.2.
+"""Provenance Ledger certificates, contracts ledger-certificate/v0 to v0.3.
 
 Written from the Provenance Ledger session's published documents
 (fundingmachine-ledger: docs/CERTIFICATE.md, docs/ANCHORING.md,
@@ -41,6 +41,11 @@ a v0 or v0.1 certificate carrying either fails that check, as the Ledger's own
 fixture of a v0.1 certificate with the statements expects.
 Its signed block carries ``meaning`` and ``signer_name_hash`` together or not
 at all, exactly when the sign event does.
+
+ledger-certificate/v0.3 (docs/CERTIFICATE.md, Version 0.3, read 25 December
+2026 from the Ledger's pull request 162) is v0.2 for a tenant whose signing key was replaced after
+the hour was sealed: ``key_handover`` leads from the key that signed the
+root to the issuer's (key_handover.py), and step 4 follows it.
 """
 
 from __future__ import annotations
@@ -54,7 +59,7 @@ from typing import Any, Sequence
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from . import jcs, merkle, ots, rfc3161
+from . import jcs, key_handover, merkle, ots, rfc3161
 from .base58 import EncodingError, b64url_decode, did_key_ed25519, multibase_decode
 from .bitcoin import MAINNET, HeaderSource, Network
 from .hashes import sha256
@@ -63,7 +68,9 @@ from .verdict import Check, Outcome, Status, Verdict, guarded, make_verdict, sum
 CONTRACT = "ledger-certificate/v0"
 CONTRACT_V01 = "ledger-certificate/v0.1"
 CONTRACT_V02 = "ledger-certificate/v0.2"
-CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02)
+CONTRACT_V03 = "ledger-certificate/v0.3"
+CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02, CONTRACT_V03)
+FROM_V02 = (CONTRACT_V02, CONTRACT_V03)  # v0.3 is v0.2 with a key handover
 ENCLOSED_TEXT = "application.txt"  # the name under which a certificate PDF carries the text it covers
 MEANINGS = ("authorship", "review", "approval", "responsibility")  # docs/EVENT_CONTRACT.md, v0.1
 SCOPE_STATEMENT = ("This record shows how this document was written in this environment; it does not detect AI, "
@@ -128,9 +135,10 @@ def _unknown_fields(cred: dict) -> list[str]:
     subj = cred.get("credentialSubject", {})
     # Ruling 17's two members are known in every version: v0.2 requires them, and certificate.signature_statement fails
     # an earlier version that carries them.
-    extra(subj, KNOWN["subject"] | {"signature_meaning", "eidas_statement"}, "credentialSubject")
+    v03 = isinstance(subj, dict) and subj.get("contract") == CONTRACT_V03
+    extra(subj, KNOWN["subject"] | {"signature_meaning", "eidas_statement"} | ({"key_handover"} if v03 else set()), "credentialSubject")
     if isinstance(subj, dict):
-        extra(subj.get("signed"), KNOWN["signed_v01" if subj.get("contract") in (CONTRACT_V01, CONTRACT_V02) else "signed"], "signed")
+        extra(subj.get("signed"), KNOWN["signed_v01" if subj.get("contract") in (CONTRACT_V01, *FROM_V02) else "signed"], "signed")
     extra(cred.get("proof"), KNOWN["proof"], "proof")
     lr = subj.get("ledger_root") if isinstance(subj, dict) else None
     if isinstance(lr, dict):
@@ -143,9 +151,9 @@ def _unknown_fields(cred: dict) -> list[str]:
 def _check_signature_statement(subj: dict) -> Check:
     """v0.2's two sentences of ruling 17, word for word (docs/CERTIFICATE.md, Version 0.2); an earlier version carries
     neither."""
-    if subj.get("contract") != CONTRACT_V02:
+    if subj.get("contract") not in FROM_V02:
         return Check("certificate.signature_statement", Status.FAIL,
-                     f"a {subj.get('contract')} certificate carries ruling 17's sentences, which only ledger-certificate/v0.2 states",
+                     f"a {subj.get('contract')} certificate carries ruling 17's sentences, which only ledger-certificate/v0.2 and later state",
                      reasons=[f"{name} is present" for name in ("signature_meaning", "eidas_statement") if name in subj]
                      + ["the Ledger's schemas give no version another version's members; its fixture of a v0.1 certificate with the "
                         "statements is not valid"])
@@ -163,19 +171,19 @@ def _check_meaning(subj: dict) -> Check:
     """v0.1's signed block: the signature's meaning, required and one of the four, and the printed name's keyed hash,
     64 hexadecimal characters or null (docs/CERTIFICATE.md, Version 0.1). v0.2's: both or neither (Version 0.2)."""
     signed = subj.get("signed") if isinstance(subj.get("signed"), dict) else {}
-    if subj.get("contract") == CONTRACT_V02 and "meaning" not in signed and "signer_name_hash" not in signed:
+    if subj.get("contract") in FROM_V02 and "meaning" not in signed and "signer_name_hash" not in signed:
         return Check("certificate.meaning", Status.PASS, "the signed block states no signer's meaning and binds no printed name",
                      reasons=["a v0.2 certificate carries both exactly when the sign event records a meaning"])
     meaning, name_hash = signed.get("meaning"), signed.get("signer_name_hash", "absent")
     problems = []
     if meaning not in MEANINGS:
         problems.append(f"meaning {meaning!r}: a v0.2 certificate with a printed name hash states one of {', '.join(MEANINGS)}"
-                        if subj.get("contract") == CONTRACT_V02 else f"meaning {meaning!r}: a v0.1 certificate states one of {', '.join(MEANINGS)}")
+                        if subj.get("contract") in FROM_V02 else f"meaning {meaning!r}: a v0.1 certificate states one of {', '.join(MEANINGS)}")
     if not (name_hash is None or (isinstance(name_hash, str) and re.fullmatch(r"[0-9a-f]{64}", name_hash))):
         problems.append(f"signer_name_hash {name_hash!r}: 64 lowercase hexadecimal characters, or null")
     if problems:
         return Check("certificate.meaning", Status.FAIL,
-                     f"the signed block's meaning or printed name hash is not as {'v0.2' if subj.get('contract') == CONTRACT_V02 else 'v0.1'} requires",
+                     f"the signed block's meaning or printed name hash is not as {'v0.2' if subj.get('contract') in FROM_V02 else 'v0.1'} requires",
                      reasons=problems)
     return Check("certificate.meaning", Status.PASS,
                  f"the signature's stated meaning is {meaning}" + (", with the keyed hash of the printed name" if name_hash else
@@ -350,9 +358,9 @@ def verify(
 
     # Added: the authorship figures are internally consistent.
     checks.append(_check_authorship(subj))
-    if subj["contract"] == CONTRACT_V02 or "signature_meaning" in subj or "eidas_statement" in subj:
+    if subj["contract"] in FROM_V02 or "signature_meaning" in subj or "eidas_statement" in subj:
         checks.append(_check_signature_statement(subj))
-    if subj["contract"] in (CONTRACT_V01, CONTRACT_V02):
+    if subj["contract"] in (CONTRACT_V01, *FROM_V02):
         checks.append(_check_meaning(subj))
 
     # 3. The exported file.
@@ -380,7 +388,13 @@ def verify(
     # 4 to 6. The hourly root and its anchor.
     lr = subj.get("ledger_root")
     anchored_statement = ""
-    if lr is None:
+    handed: key_handover.Handover | None = None
+    if lr is None and subj["contract"] == CONTRACT_V03:
+        checks.append(Check("certificate.root_record", Status.FAIL, "the hourly root record does not hold",
+                            reasons=["a v0.3 certificate carries a key handover from its hourly root, and this one carries no hourly root"]))
+        checks += [Check(cid, Status.NOT_CHECKED, f"step {step}, did not run: the certificate carries no hourly root", required=False)
+                   for cid, step in (("certificate.inclusion", "5, the sign event's inclusion"), ("certificate.anchor", "6, the anchor"))]
+    elif lr is None:
         # Each step on its own, as the certificate document asks (Verifying offline).
         for cid, step in (("certificate.root_record", "4, the root record's signature"), ("certificate.inclusion", "5, the sign event's inclusion"),
                           ("certificate.anchor", "6, the anchor")):
@@ -402,7 +416,13 @@ def verify(
             checks.append(Check("certificate.root_record", Status.NOT_CHECKED, "step 4 did not run: the issuer's key cannot be read",
                                 reasons=[key_problem]))
         else:
-            if record.get("key_id") != sha256(public).hex():
+            signer, whose = public, "the issuer key"
+            if subj["contract"] == CONTRACT_V03:
+                handed = key_handover.follow(subj.get("key_handover"), record, public, cred.get("validFrom"), _ed25519_verify)
+                signer, whose = handed.root_key or public, "the key the handover names for it"
+                if handed.problem:
+                    problems.append(handed.problem)
+            elif record.get("key_id") != sha256(public).hex():
                 problems.append("the record's key_id is not the SHA-256 of the issuer's public key")
             try:
                 sig = b64url_decode(record.get("sig", ""))
@@ -411,17 +431,20 @@ def verify(
                 sig = b""
             unsigned = {k: v for k, v in record.items() if k != "sig"}
             message = ("ledger-root/v0:" + sha256(jcs.dumps(unsigned)).hex()).encode("utf-8")
-            if not problems and not (len(sig) == 64 and _ed25519_verify(public, sig, message)):
-                problems.append("the record's signature does not verify under the issuer key")
+            if not problems and not (len(sig) == 64 and _ed25519_verify(signer, sig, message)):
+                problems.append(f"the record's signature does not verify under {whose}")
             unproven = [] if proof_check.status == Status.PASS else [
                 "under the key the certificate names; the certificate's own proof does not verify, so nothing here shows that key is the tenant's"]
             if problems:
                 checks.append(Check("certificate.root_record", Status.FAIL, "the hourly root record does not hold", reasons=problems + unproven))
             else:
                 w = record.get("window", {})
+                by = f"an earlier key of the issuer ({handed.keys[0]['did']})" if handed else "the issuer"
                 checks.append(Check("certificate.root_record", Status.PASS,
-                                    f"the issuer signed hourly root {record.get('root')} over {record.get('size')} events for {w.get('start')} to {w.get('end')}",
+                                    f"{by} signed hourly root {record.get('root')} over {record.get('size')} events for {w.get('start')} to {w.get('end')}",
                                     reasons=unproven))
+                if handed:
+                    checks.append(key_handover.note(handed, "certificate.key_handover"))
         # 5. Inclusion of the sign event.
         signed = subj.get("signed") or {}
         try:
@@ -464,12 +487,14 @@ def verify(
     root_part = (" The sign event is not yet in a signed hourly root, and nothing anchors it: its time is the issuer's "
                  "and the capture client's claim.")
     if lr is not None:
-        root_part = (f" The sign event is in the issuer's signed hourly root {lr.get('record', {}).get('root')}."
+        root_part = (f" The sign event is in the issuer's signed hourly root {lr.get('record', {}).get('root')}"
+                     + (", signed with an earlier key that handed over to the issuer's." if handed else ".")
                      + (f" That root is anchored. {anchored_statement}" if anchored_statement else " That root is not anchored in this certificate."))
     statements = {
         Outcome.VALID: (f"{cred.get('issuer', {}).get('id')} signed this record of how document {subj.get('doc_id')} "
                         f"(exported SHA-256 {doc.get('exported_sha256')}) was written in this environment, signed at event "
-                        f"{signed.get('seq')} ({signed.get('event_hash')}) on {signed.get('ts')}.{root_part}{file_part} "
+                        f"{signed.get('seq')} ({signed.get('event_hash')}) on {signed.get('ts')}."
+                        + (f" {key_handover.RELIANCE}" if handed else "") + f"{root_part}{file_part} "
                         + ("The event chain itself was not checked." if events is None else
                            "The event chain up to the sign event follows the event contract and gives the certificate's authorship map.")
                         + "".join(f" T{c.summary[1:]}: {c.reasons[0]}." for c in checks if c.id == "certificate.versions" and c.data["signatures"])),
@@ -558,7 +583,7 @@ def _check_chain(subj: dict, events: list) -> list[Check]:
         "signed.declaration_hash": sign["payload"]["declaration_hash"],
         "chain.events": seq,
     }
-    if subj.get("contract") in (CONTRACT_V01, CONTRACT_V02):
+    if subj.get("contract") in (CONTRACT_V01, *FROM_V02):
         want["signed.meaning"] = sign["payload"].get("meaning")
         want["signed.signer_name_hash"] = sign["payload"].get("signer_name_hash")
     got = {

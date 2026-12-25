@@ -1,5 +1,29 @@
 # Change log
 
+## 0.6.0
+
+A company can replace its signing key. A certificate for an hour sealed
+under the earlier key stays checkable: it carries how that key handed over,
+and the verifier follows it. Every case of 0.5.0 keeps its expected verdict;
+21 are added, 306 in all.
+
+* **`ledger-certificate/v0.3` and `record-certificate/v0.2`**
+  (`key_handover`): the key that signed the hour's root is the one the root
+  record names; each key event is signed by the key it ends, activates the
+  next, belongs to the same tenant and is no later than the certificate; one
+  signed at or after a reported leak of its signer does not count; and the
+  last one makes the issuer's key active. No key comes back, and more than 64
+  events are refused. Any other certificate whose root
+  another key signed fails as before.
+* **What a handover rests on is said.** Its time is its signer's own word, so
+  a thief of an earlier key could write an earlier one. The verdict says so
+  in its first lines and names every earlier key (`certificate.key_handover`,
+  `record_certificate.key_handover`), so that the reader can ask the ledger
+  about each of them and about the issuer's key.
+* **A tenant's pseudonym** on a record certificate is recognised from an
+  earlier key in the handover, which is the tenant's first one.
+* **`submission-index/v0.2`** is read beside v0 and v0.1.
+
 ## 0.5.0
 
 How a document was written: which parts of it were typed, brought in,
