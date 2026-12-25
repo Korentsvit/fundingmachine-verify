@@ -35,10 +35,12 @@ export function headersOf(...files) {
 
 // `alter.headerHost` answers `alter.headerHeight` with another real header, with its proof of work, in place of the
 // right one: a disagreement between the two explorers, not a bad header.
+// Each host in `alter.down` answers 503 to everything.
 export function answerExplorers(page, heights, asked, alter = {}) {
   return page.route(/^https:\/\/(mempool\.space|blockstream\.info)\/api\//, (route) => {
     const u = new URL(route.request().url());
     asked.add(u.host);
+    if ((alter.down || []).includes(u.host)) return route.fulfill({ status: 503, headers: cors, body: "" });
     let m = u.pathname.match(/^\/api\/block-height\/(\d+)$/);
     if (m && heights.has(m[1])) return route.fulfill({ status: 200, headers: cors, body: heights.get(m[1]).hash });
     m = u.pathname.match(/^\/api\/block\/([0-9a-f]{64})\/header$/);

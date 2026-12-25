@@ -329,6 +329,31 @@ async function checkMany(page, files) {
     cells: [...document.querySelectorAll(".found tbody tr")].map((tr) => [...tr.children].map((td) => td.textContent)), wide: document.documentElement.scrollWidth }));
 }
 const cert_of = (name) => readFileSync(fixture("certificate", name, "certificate.json"));
+// A source that is not to be had is a check not made, never a failed one, and it hides neither what holds nor what fails.
+for (const down of [["blockstream.info"], ["mempool.space", "blockstream.info"]]) await run(`${down.join(" and ")} out of reach: not checked, which is not failed`, async ({ page, want }) => {
+  await ready(page);
+  await page.click("#example");
+  await page.waitForSelector("#given-certificate:not([hidden])");
+  let r = await check(page);
+  want(r.v.outcome === "indeterminate" && !r.v.checks.some((c) => c.status === "fail"), `outcome ${r.v.outcome || r.v.error}`);
+  want(r.steps[1] === "holds" && r.steps[5] === "part" && !r.steps.includes("fails"), `steps ${r.steps.join(" ")}`);
+  want(r.text.includes("Bitcoin could not be asked.") && r.text.includes("is not a failed one") && r.text.includes("What Bitcoin says of its time could not be checked here"), "the page does not say that nothing failed");
+  want(!/names no Bitcoin block yet|has not confirmed it|does not hold|fixes this certificate's time yet/.test(r.text), "the page says something of the certificate that it did not check");
+  await page.click("#clear");
+  await page.setInputFiles("#certificate", join(repo, "verdicts", "certificates", "2026-12-25T0302Z", "certificate.json"));
+  r = await check(page);
+  want(r.v.outcome === "valid" && r.steps[4] === "holds" && r.steps[5] === "unmade" && /could not be checked\. That is not a failed check/.test(r.text) && !/names no Bitcoin block yet|has not confirmed it/.test(r.text), `a ledger certificate: ${r.v.outcome || r.v.error}, ${r.steps.join(" ")}`);
+  await page.click("#clear");
+  await page.setInputFiles("#certificate", file("certificate.json", Buffer.from(real_json.toString("utf8").replace('"events":26', '"events":27'))));
+  await page.setInputFiles("#signature", real_sig);
+  r = await check(page);
+  want(r.text.includes("The verdict above rests on another check, which failed.") && !r.text.includes("says nothing against the certificate"), "beside a failed check, the page speaks for the certificate");
+  want(r.v.outcome === "invalid" && r.steps[1] === "fails", `altered, and an explorer down: ${r.v.outcome || r.v.error}`);
+  await page.goto(`${origin}/many.html`);
+  await readyMany(page);
+  const m = (await checkMany(page, [file("a.pdf", readFileSync(join(site, "example-certificate.pdf")))])).rows[0];
+  want(m.word === "Could not be settled" && m.time === "Time-stamping authorities", JSON.stringify(m));
+}, { alter: { down } });
 await run("a whole call in one drop: a verdict for each, and what only shows across them", async ({ page, want, asked }) => {
   await readyMany(page);
   want(asked.size === 0, `asked ${[...asked]} before the reader pressed Check`);

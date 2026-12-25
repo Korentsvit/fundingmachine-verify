@@ -199,7 +199,7 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
 <script type="module">
 // The certificate check and the anchor timeline (docs/HOSTED_PAGE.md, section 12). The verifier runs here, under
 // Pyodide, from this page's own origin. Fetched from elsewhere: the block headers, once the reader presses Check.
-import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable, installLine,
+import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable, inBitcoin, installLine, timeUnmade, unmade,
   listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
 import { KEYS_NOTE, askAbout, askKey, enclosed, fixedAt, plural, readCertificate, prepare } from "./certificates.mjs";
 import { compare, csv } from "./compare.mjs";
@@ -336,10 +336,11 @@ const STEPS = [
   { title: "How this text was written", ids: /\.(authorship_file|authorship_text)$/, only: true,
     holds: "The map is the one the issuer signed, and its parts fit your document. The text is marked above.", none: () => "" },
 ];
-function stepOf(checks) {
+function stepOf(checks, heights) {
   const has = (s) => checks.some((c) => c.status === s);
   if (has("fail")) return ["fails", "fail", "fails"];
   if (has("warn")) return ["warning", "warn", "holds, with a warning"];
+  if (!has("pass") && checks.some((c) => unmade(c, heights))) return ["unmade", "warn", "could not be checked"];
   if (has("pass")) return has("not_checked") ? ["part", "", "partly checked"] : ["holds", "pass", "holds"];
   return ["none", "", "not checked"];
 }
@@ -350,13 +351,14 @@ function chainOf(verdict, cert) {
     const mine = verdict.checks.filter((c) => s.ids.test(c.id));
     if (s.only && !mine.length) continue; // shown only to a reader who gave what it needs
     mine.forEach((c) => left.delete(c));
-    const [cls, tone, word] = stepOf(mine);
+    const [cls, tone, word] = stepOf(mine, cert.heights);
     const li = el("li", { class: cls }, el("h3", {}, el("span", { text: `${s.title}: ` }), el("span", { class: `status ${tone}`, text: word })));
     li.append(el("p", { text: cls === "holds" || cls === "warning" ? (typeof s.holds === "string" ? s.holds : s.holds(mine)) : cls === "none" ? s.none(cert)
+      : cls === "unmade" ? "This link could not be checked. That is not a failed check: nothing was found wrong with it, and nothing was confirmed. The reason is below."
       : cls === "fails" ? "This link does not hold. The reasons are below." : "Some of this link was checked. What was not is named below." }));
     if (mine.length) {
       const d = el("details", {}, el("summary", { text: mine.length === 1 ? "The check" : `The ${mine.length} checks` }), checkList(mine));
-      d.open = cls === "fails" || cls === "warning";
+      d.open = cls === "fails" || cls === "warning" || mine.some((c) => unmade(c, cert.heights));
       li.append(d);
     }
     list.append(li);
@@ -437,7 +439,10 @@ function keyQuestion(did, issued, earlier, fixed) {
 function outside(verdict, cert) {
   if (verdict.outcome === "invalid") return null;
   const passed = (re) => verdict.checks.some((c) => re.test(c.id) && c.status === "pass");
-  if (passed(/\.opentimestamps$/)) return null;
+  if (inBitcoin(verdict)) return null;
+  if (timeUnmade(verdict, cert.heights)) return passed(/\.rfc3161\./)
+    ? "Time-stamping authorities have signed this anchor. What Bitcoin says of its time could not be checked here."
+    : "This certificate carries evidence of its time from outside the issuer, and that evidence could not be fully checked here. Until it is, the time is the issuer's own word.";
   return passed(/\.rfc3161\./)
     ? "The time-stamping authorities have signed this anchor, and Bitcoin has not confirmed it in this certificate yet. Ask the issuer for the certificate again in a few hours."
     : "Nothing outside the issuer fixes this certificate's time yet. The Ledger anchors its hourly roots after the hour closes, so a new certificate has no anchor. Ask for it again later, and check it again.";
@@ -579,6 +584,7 @@ async function render(verdict, x) {
   // Only a signature that was checked ties the certificate to its key; a version this verifier does not read stops before it.
   const signed = verdict.checks.some((c) => /^(certificate\.proof|record_certificate\.signature)$/.test(c.id) && c.status === "pass");
   if (x.cert.issuer && verdict.outcome !== "invalid" && signed) box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n"))) : []));
+  if (x.missed) box.append(el("p", { id: "missed" }, el("strong", { text: "Bitcoin could not be asked. " }), el("span", { text: `${x.missed}. ${verdict.outcome === "invalid" ? "The verdict above rests on another check, which failed." : "A check that could not be made is not a failed one: this says nothing against the certificate, unless it names a block that does not exist."} Press Check to try again, choose the other explorer alone, or give a headers file.` })));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);
@@ -644,11 +650,14 @@ $("check").addEventListener("submit", async (ev) => {
 
     let heights = [];
     try { heights = bitcoinHeights(py, cert.proofs); } catch { /* the verdict says why the proof cannot be read */ }
+    cert.heights = heights;
     let got = { headerFiles: [], headerRows: [], headerNote: "", headerArgs: "" };
     if (heights.length) {
-      got = await gatherHeaders(document.querySelector("input[name=headers]:checked").value, heights, $("headers-file").files[0], log);
-      req.headers = got.headers;
-      words.push(got.headerArgs);
+      // Without the blocks everything else can still be checked, and the verdict says what could not be.
+      const had = await gatherHeaders(document.querySelector("input[name=headers]:checked").value, heights, $("headers-file").files[0], log)
+        .catch((e) => { if (!e.source) throw e; log(`${e.message}.`); return { ...got, missed: e.message }; });
+      got = had;
+      if (!got.missed) { req.headers = got.headers; words.push(got.headerArgs); }
     }
     words.push("--roots roots.pem");
     log("Checking.");

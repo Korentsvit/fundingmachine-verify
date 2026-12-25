@@ -136,6 +136,21 @@ page offers three sources, strongest first:
 3. **One explorer, trusted outright**, only if the reader picks it. The
    verdict's reliance names that explorer.
 
+An explorer that is asked and does not give a block leaves that check not
+made, which is never shown as a failed one:
+
+* The certificate page gives the verdict on everything else, names the
+  explorer and what it answered, and marks the Bitcoin link "could not be
+  checked" (or "partly checked", where a record certificate carries the header
+  itself). It does not use the other explorer's answer alone unless the reader
+  chooses that.
+* A check that fails is shown as failed whether or not an explorer answers.
+* The table for many certificates names Bitcoin as what fixed a time only
+  where the block was found at its height.
+* The anchors page rests on the blocks as a whole, so it gives no verdict and
+  says that nothing was found wrong and nothing was confirmed. It says that
+  only when a host did not answer, never when the record itself is at fault.
+
 Before fetching, the page says what the explorers learn:
 
 * the block heights, which show roughly when the anchor was made;
