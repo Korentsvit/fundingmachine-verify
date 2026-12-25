@@ -54,12 +54,21 @@ want(fixedAt(verdict("opentimestamps"), cert, "# note\n" + real.split("\n").filt
 
 // The changes made after a signature: one of each kind of answer, and the older contract, which has no place for one.
 const { events } = JSON.parse(readFileSync(join(repo, "tools", "pyodide", "page", "changed", "events.json"), "utf8"));
-const after = changesAfterSigning(events, 13);
-want(JSON.stringify(after.signed) === "[3,13]" && after.later === 0, `signatures ${JSON.stringify(after.signed)}`);
-want(JSON.stringify(after.changes.map((c) => [c.seq, c.reason.split(":")[0], c.note])) === JSON.stringify([[6, "Not recorded", false], [9, "Not known", false],
-  [10, "Asked, and none was given", false], [11, "Another reason", true], [12, "The funder asked for it", false]]), JSON.stringify(after.changes));
-want(after.reasons.reduce((n, r) => n + r[1], 0) === 5, "the counts do not add up");
-const first = changesAfterSigning(events, 3); // a certificate about the first signature
-want(first.signed.length === 1 && !first.changes.length && first.later === 10, `later events are read as part of an earlier certificate: ${JSON.stringify(first)}`);
+const after = changesAfterSigning(events, 15);
+want(JSON.stringify(after.signed) === "[4,15]" && after.later === 0, `signatures ${JSON.stringify(after.signed)}`);
+want(JSON.stringify(after.changes.map((c) => [c.seq, c.reason.split(":")[0], c.note])) === JSON.stringify([[7, "No reason was asked for after signing", false], [8, "No reason was asked for after signing", false],
+  [11, "Not known", false], [12, "Asked, and none was given", false], [13, "Another reason", true], [14, "The funder asked for it", false]]), JSON.stringify(after.changes));
+want(after.changes[1].what === "A source was detached: it was superseded", after.changes[1].what);
+want(after.reasons.reduce((n, r) => n + r[1], 0) === 6, "the counts do not add up");
+const strange = { ...events[13], seq: 999 };
+for (const [what, list, later] of [["an event with a later number among the covered ones", [...events.slice(0, 8), strange, ...events.slice(8)], 1],
+  ["something that is no event", [...events.slice(0, 8), null, "x", { type: "edit.insert" }, ...events.slice(8)], 0]]) {
+  const got = changesAfterSigning(list, 15);
+  want(got && JSON.stringify(got.changes) === JSON.stringify(after.changes) && got.later === later, `${what}: ${JSON.stringify(got)}`);
+}
+for (const [what, list] of [["a repeated number", [...events, events[13]]], ["a missing one", events.filter((e) => e.seq !== 9)], ["two changed round", [events[1], events[0], ...events.slice(2)]]])
+  want(changesAfterSigning(list, 15) === null, `${what}: a list all the same`);
+const first = changesAfterSigning(events, 4); // a certificate about the first signature
+want(first.signed.length === 1 && !first.changes.length && first.later === 11, `later events are read as part of an earlier certificate: ${JSON.stringify(first)}`);
 console.log(failed ? `${failed} failed` : "ok   the Ledger's answers about keys, and the reasons for later changes, rule by rule");
 process.exit(failed ? 1 : 0);

@@ -414,8 +414,10 @@ const MOST_CHANGES = 500;
 function changed(verdict, x) {
   if (verdict.outcome === "invalid" || !x.events || !Number.isInteger(x.cert.events)
     || !verdict.checks.some((c) => /^(record_)?certificate\.chain$/.test(c.id) && c.status === "pass")) return [];
-  const { signed, changes, reasons, later } = changesAfterSigning(x.events, x.cert.events);
-  const before = signed.filter((s) => s !== x.events[x.cert.events - 1].seq); // the certificate's own signature is its last event
+  const found = changesAfterSigning(x.events, x.cert.events);
+  if (!found) return [];
+  const { signed, changes, reasons, later } = found;
+  const before = signed.filter((s) => s !== x.cert.events); // the certificate's own signature is its last event
   if (!before.length) return [];
   const out = [el("h2", { id: "changed", text: "What changed after it was first signed" }),
     el("p", { text: `The document had been signed before, at ${before.length === 1 ? "event" : "events"} ${before.join(", ")}. This certificate covers the record up to event ${x.cert.events}. `

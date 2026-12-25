@@ -26,15 +26,15 @@
    "key_commitment": "8c4a87672e88d5cc13c6e0125e84eaa4c35d0dcead1c0ec16e1331fdb2c42904"
   },
   "signed": {
-   "seq": 13,
-   "event_hash": "a28e273b05e90a6094017c141a26c240cda659a1d1aa708806857cc262ada2f5",
-   "ts": "2026-10-16T08:00:13.000Z",
+   "seq": 15,
+   "event_hash": "bc725b0a6cb5102c31294c48e6fcfc9876336b55b09b53d81ee32e7eb7afced3",
+   "ts": "2026-10-16T08:00:15.000Z",
    "actor_id": "person:0f1x",
    "declaration_hash": "27d086dabce1ac09ab22a2f963b7c01cb22e697fea5bd1f06107504ca2b76cd0"
   },
   "chain": {
    "first_event_hash": "643917f9712ea2f09a136efd1601aeb27d6e98352bd3ba1fe4a0a8299e80d354",
-   "events": 13,
+   "events": 15,
    "sessions": [
     {
      "session_id": "fe798b61-2d7a-4ed6-98e4-07f746bab742",
@@ -45,7 +45,7 @@
       "version": "0.1.0"
      },
      "opened_seq": 1,
-     "closed_seq": 4
+     "closed_seq": 5
     },
     {
      "session_id": "7d162e62-55b8-44f0-9fac-26381fab6692",
@@ -55,8 +55,8 @@
       "name": "fm-verify-fixture-writer",
       "version": "0.1.0"
      },
-     "opened_seq": 5,
-     "closed_seq": 7
+     "opened_seq": 6,
+     "closed_seq": 9
     },
     {
      "session_id": "8f47be2c-0390-47b8-b783-685c0debf004",
@@ -66,14 +66,14 @@
       "name": "fm-verify-fixture-writer",
       "version": "0.1.0"
      },
-     "opened_seq": 8,
+     "opened_seq": 10,
      "closed_seq": null
     }
    ]
   },
   "authorship": {
    "contract": "authorship-map/v0",
-   "map_sha256": "0cf1486f00309badd9c9cf104dec11b278a3774aa625044d3a94db3cbe001056",
+   "map_sha256": "002f63284671ca47fd707380c812954dbda772a980735407649e0bb394b02e6f",
    "unit": "unicode_code_point",
    "document": {
     "total": 65,
@@ -159,6 +159,6 @@
   "@context": [
    "https://www.w3.org/ns/credentials/v2"
   ],
-  "proofValue": "zmqPZF2cjCQLvMXcUhwz6WpV8Y7tCM4hQbTmNxmpHWSvbs6N43JPtnXp97az3vF9Y1jh19gqYYyVsnCEjLThtHrp"
+  "proofValue": "zSS4RB6JXdKkLdpNwP5X3z5tEBo6V2n2ngRunEuKjdbKkcfsRcwEUNW1AqhWG6j8T1cYhjgNvyDhBMaQdF3oYk3E"
  }
 }

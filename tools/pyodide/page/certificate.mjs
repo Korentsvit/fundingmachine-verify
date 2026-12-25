@@ -337,19 +337,29 @@ await run("changed after it was signed: each change with the reason recorded, an
   await page.setInputFiles("#events", join(dir, "events.json"));
   let r = await check(page);
   const rows = await page.$$eval(".reasons tbody tr", (trs) => trs.map((t) => [...t.children].map((c) => c.innerText)));
-  want(r.v.outcome === "valid" && rows.length === 5 && rows.map((x) => x[0]).join() === "6,9,10,11,12", JSON.stringify([r.v.outcome || r.v.error, rows]));
-  want(/^Not recorded/.test(rows[0]?.[2]) && /nobody was asked/.test(rows[1]?.[2]) && /^Asked, and none was given/.test(rows[2]?.[2]) && /explanation exists/.test(rows[3]?.[2]) && /funder asked/.test(rows[4]?.[2]), JSON.stringify(rows));
+  want(r.v.outcome === "valid" && rows.map((x) => x[0]).join() === "7,8,11,12,13,14", JSON.stringify([r.v.outcome || r.v.error, rows]));
+  for (const [i, col, words] of [[0, 2, /^No reason was asked for/], [1, 1, /superseded/], [1, 2, /^No reason was asked for/], [2, 2, /nobody was asked/], [3, 2, /^Asked, and none was given/], [4, 2, /explanation exists/], [5, 2, /funder asked/]])
+    want(words.test(rows[i]?.[col]), `row ${i}: ${rows[i]}`);
   await page.click("#clear");
   await page.setInputFiles("#certificate", join(dir, "certificate.json"));
   r = await check(page);
   want(r.v.outcome === "valid" && !(await page.$("#changed")), "a list of changes without the events");
   await page.click("#clear");
   const doc = JSON.parse(readFileSync(join(dir, "events.json"), "utf8"));
-  doc.events[9].payload.change_reason.code = "correction";
-  await page.setInputFiles("#certificate", join(dir, "certificate.json"));
-  await page.setInputFiles("#events", file("events.json", Buffer.from(JSON.stringify(doc))));
-  r = await check(page);
-  want(r.v.outcome === "invalid" && !(await page.$("#changed")), `a reason rewritten afterwards: ${r.v.outcome || r.v.error}`);
+  // The verifier passes over what is not among the events the certificate covers, so the list must too.
+  const made_up = { ...doc.events[13], seq: 999, payload: { ...doc.events[13].payload, change_reason: { code: "reviewer_request", note_hash: null } } };
+  const rewritten = structuredClone(doc.events);
+  rewritten[11].payload.change_reason.code = "correction";
+  const amid = (...more) => [...doc.events.slice(0, 8), ...more, ...doc.events.slice(8)];
+  for (const [what, events, outcome, listed] of [["a made-up event with a later number", amid(made_up), "valid", 6], ["something that is no event", amid(null), "valid", 6],
+    ["a repeated number", amid(doc.events[7]), "invalid", 0], ["a reason rewritten afterwards", rewritten, "invalid", 0]]) {
+    await page.setInputFiles("#certificate", join(dir, "certificate.json"));
+    await page.setInputFiles("#events", file("events.json", Buffer.from(JSON.stringify({ ...doc, events }))));
+    r = await check(page);
+    const n = await page.$$eval(".reasons tbody tr", (trs) => trs.length);
+    want(r.v.outcome === outcome && n === listed && !/999|A reviewer asked/.test(await page.$$eval(".reasons", (t) => t.map((x) => x.innerText).join())), `${what}: ${r.v.outcome || r.v.error}, ${n} listed`);
+    await page.click("#clear");
+  }
 });
 for (const down of [["blockstream.info"], ["mempool.space", "blockstream.info"]]) await run(`${down.join(" and ")} out of reach: not checked, which is not failed`, async ({ page, want }) => {
   await ready(page);

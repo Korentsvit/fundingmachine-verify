@@ -26,10 +26,12 @@ def chain() -> chain_fixtures.Writer:
     w.contract = "ledger-event/v0.1"
     w.open("s1", ("st-1", "approach", "call:example/approach"))
     w.insert("s1", "st-1", 0, "The proposed request is 120,000 euro.")
+    w.bind("s1", "st-1", 0, 20, "budget")
     w.sign("s1", chain_fixtures.EXPORTED, meaning="authorship")
     w.close("s1")
     w.open("s2")
     w.insert("s2", "st-1", 37, " It covers one year.")
+    w.unbind("s2", "budget")
     w.close("s2")
     w.contract = "ledger-event/v0.2"
     w.open("s3")

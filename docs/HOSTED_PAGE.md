@@ -565,8 +565,12 @@ Bitcoin block and the writing history.
   signature and the certificate's own, with the reason its event carries
   (`ledger-event/v0.2`, the Ledger's `docs/EVENT_CONTRACT.md`). Three ways of
   having no reason stay apart: `not_stated` was asked and none was given,
-  `not_known` was changed outside the record so nobody was asked, and an event
-  of v0 or v0.1 has no place for one. An explanation is only said to exist: the
+  `not_known` was changed outside the record so nobody was asked, and for an
+  event of v0 or v0.1 no reason was asked, because it has no place for one.
+  Why a source was detached is recorded in every version and shown with the
+  change. The list appears only where the file holds each event the
+  certificate covers once and in order; anything else in the file, which the
+  verifier passes over, is never listed. An explanation is only said to exist: the
   event holds its hash. Events after the certificate's signature are counted,
   not listed, because the verdict does not cover them. The list is the page's
   own reading of events the verifier checked, and changes no verdict.
