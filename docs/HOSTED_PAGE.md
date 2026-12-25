@@ -581,5 +581,7 @@ section 11.6 and under the same policy. It checks:
 `page-live.yml` runs the served address the same way with nothing stood in
 for (`tools/pyodide/page/live.mjs`), by hand after a deploy and once a day:
 the public example against the real explorers, the timeline against
-`anchors.json`, and every anchor of the mirror at the anchors page's own
+`anchors.json`, a certificate from the Certify page dropped in with its
+document and events (`verdicts/certificates/2026-12-25T0302Z`, where every
+check must pass), and every anchor of the mirror at the anchors page's own
 commit with the Ledger's record compared.

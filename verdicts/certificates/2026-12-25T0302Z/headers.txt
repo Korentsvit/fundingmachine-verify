@@ -1,0 +1,5 @@
+# Bitcoin block headers fetched 2026-12-25T02:58:30Z from https://mempool.space/api and https://blockstream.info/api;
+# every explorer gave the same header, and each hashes to the block hash given.
+# The verdict relies on these explorers for which block is at each height.
+# 981490: block 000000000000000000001b3b6b91c5567f3d0a9e965c6fea17523182b5206126
+981490 0000002c734b3d84b32a4526f2c086de4ad0164a4ca9cf97426e0100000000000000000072cd9aaae334f8bf19a458317c7c431640440857f3e92557b7c9ecdbad167b29e8b82d6b09170217387ed5f4

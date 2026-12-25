@@ -27,7 +27,7 @@ jobs:
           npm init -y > /dev/null
           npm install --silent playwright-core@1.56.1
           cp "$GITHUB_WORKSPACE/tools/pyodide/page/live.mjs" .
-          node live.mjs https://verify.fundingmachine.ai "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/verdicts/certificates/2026-12-25T0305Z"
+          node live.mjs https://verify.fundingmachine.ai "$RUNNER_TEMP/out" "$GITHUB_WORKSPACE/verdicts/certificates/2026-12-25T0302Z"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1, node24
         if: always()
         with:
