@@ -2,12 +2,15 @@
 // It presses what a visitor presses. Fails on a verdict other than valid, a policy violation, or an anchor missing
 // from the timeline. With playwright-core installed:
 //
-//   node live.mjs https://verify.fundingmachine.ai OUT_DIR [chrome executable]
+//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR [chrome executable]
+//
+// CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
+// document.txt, events.json), as a company would hand them over.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 
-const [address, out, chrome] = process.argv.slice(2);
+const [address, out, given, chrome] = process.argv.slice(2);
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 let failed = 0;
 async function run(name, path, act) {
@@ -44,6 +47,19 @@ await run("the public certificate, against the real explorers", "/", async (page
   want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
   await page.locator("#result").screenshot({ path: join(out, "certificate.png") });
   return `${v.outcome}, ${count} lights in the timeline`;
+});
+await run("a certificate with its document and events, dropped in as a company would", "/#certificate", async (page, want) => {
+  for (const [id, name] of [["certificate", "certificate.json"], ["document", "document.txt"], ["events", "events.json"]]) {
+    await page.setInputFiles(`#${id}`, join(given, name));
+  }
+  const v = await verdict(page, 120000);
+  want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
+  const short = (v.checks || []).filter((c) => c.status !== "pass").map((c) => `${c.id}: ${c.status}`);
+  want(!short.length, `not every check passed: ${short.join(", ")}`);
+  await page.locator("#result").screenshot({ path: join(out, "handed-over.png") });
+  const bitcoin = (v.checks || []).find((c) => c.id === "certificate.opentimestamps");
+  want(bitcoin, "no Bitcoin check in the verdict");
+  return `${v.outcome}, ${(v.checks || []).length} checks passed; ${bitcoin ? bitcoin.detail || bitcoin.summary || "" : ""}`;
 });
 await run("every anchor of the public mirror at the page's own commit, with the Ledger's record", "/anchors.html", async (page, want) => {
   const v = await verdict(page, 600000);

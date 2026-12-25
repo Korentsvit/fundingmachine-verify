@@ -1,0 +1,6 @@
+Synthetic application: Synthetic Test Company
+Programme
+The funder states a figure of EUR 3,000,000 for this programme.
+Company
+This company does not exist and this application is a test.
+This sentence was added outside the draft, to test how the record shows it.

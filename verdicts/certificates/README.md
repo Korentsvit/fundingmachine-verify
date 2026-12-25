@@ -3,7 +3,7 @@
 Verdicts on certificates the live Provenance Ledger issues, of either
 contract:
 
-* `ledger-certificate/v0`: a document at its sign event (the Ledger's
+* `ledger-certificate/v0` and `v0.1`: a document at its sign event (the Ledger's
   `docs/CERTIFICATE.md`);
 * `record-certificate/v0`: a document's record at its head, with every hash
   link to the Bitcoin block (the Ledger's `docs/RECORD_CERTIFICATE.md`, since
@@ -22,6 +22,7 @@ and its verdict is committed here:
 | [2026-10-20 16:00:39](2026-10-20T160039Z) | `ledger-certificate/v0` | `urn:uuid:e1893278-ef09-4ab0-868d-fed0b27007cf`, not yet in an hourly root | valid |
 | [2026-10-20 16:00:40](2026-10-20T160040Z) | `ledger-certificate/v0` | `urn:uuid:b5ddce1f-60f2-4ad7-830e-991a9d139785`, not yet in an hourly root | valid |
 | [2026-10-20 16:00:50](2026-10-20T160050Z) | `ledger-certificate/v0` | `urn:uuid:f589850d-8cea-4ff0-90ed-23632b450c15`, not yet in an hourly root | valid |
+| [2026-12-25 03:02](2026-12-25T0302Z) | `ledger-certificate/v0.1` | `urn:uuid:f60cfa60-a6f9-4e97-9e3e-1bacf0db980d`, block 981490 | valid |
 
 Each verdict is a directory named by the UTC time it was checked (to the
 minute, or to the second where two verdicts share a minute), holding:
@@ -34,7 +35,9 @@ minute, or to the second where two verdicts share a minute), holding:
   PDF. The certificate itself is committed only if its holder agrees, since
   it names a tenant's document by its identifiers. The two record
   certificates of 17 October are published, as the first public examples,
-  by the demo tenant's holder's decision of 19 October 2026;
+  by the demo tenant's holder's decision of 19 October 2026. The
+  certificate of 25 December is a test company's, published with its document
+  and events;
 * `README.md`: where the certificate came from, what the verdict relied on,
   what it does not establish, and how to reproduce it.
 
