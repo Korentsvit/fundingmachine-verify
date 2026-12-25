@@ -2,7 +2,7 @@
 
 ## 0.5.0
 
-Proof of authorship: which parts of a document were typed, brought in,
+How a document was written: which parts of it were typed, brought in,
 written by a tool or changed by one, checked against what the issuer signed.
 Every case of 0.4.1 keeps its expected verdict; eight are added, 285 in all.
 

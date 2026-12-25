@@ -528,7 +528,7 @@ Bitcoin block and the writing history.
   beside the outcome that nothing outside the issuer fixes its time yet, and
   to ask for it again later.
 
-* **Who wrote which part.** Given the full authorship map, with a wheel that
+* **How this text was written.** Given the full authorship map, with a wheel that
   reads it (v0.5.0 or later; an older pin hides the box and says a map handed
   over was not checked), the page shows the document's text with each part
   marked: recorded as typed, brought in, written by a tool, changed by a tool. The marks
