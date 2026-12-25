@@ -511,6 +511,15 @@ Bitcoin block and the writing history.
   text, the page shows the issuer's key and says that anyone can make one and
   sign under any name, so the reader must compare it with the key the company
   or the Ledger gives them. The page keeps no list of keys.
+* **Is it the Ledger's key?** A button beside the outcome asks the Ledger
+  whether it made this one key
+  (`https://fundingmachine-ledger.vercel.app/api/keys?did=`, contract
+  `ledger-keys/v0`, the Ledger's `docs/KEYS.md`). Nothing is asked until the
+  reader presses it, and the page says beside it that the key is sent, to
+  whom, and that nothing else is. Only a 404 that says `key_unknown` is "no";
+  an answer about another key, in another form, or none is "not checked",
+  which says nothing about the key. The answer is the Ledger's word: it
+  stands beside the verdict and never changes it.
 * A document can be signed again. Given the later events too, the statement
   says which of the signatures the certificate belongs to; later events are
   never held against it.

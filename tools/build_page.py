@@ -203,7 +203,8 @@ def release_wheel(pin: dict, local: Path | None = None) -> bytes:
 
 
 # What the pages import from the wheel (page/common.mjs, page/index.html); a release without them cannot run them.
-PAGE_NEEDS = {"fmverify/api.py": ("verify", "verify_json", "bitcoin_heights"), "fmverify/pdf.py": ("extract",)}
+PAGE_NEEDS = {"fmverify/api.py": ("verify", "verify_json", "bitcoin_heights"), "fmverify/pdf.py": ("extract",),
+              "fmverify/base58.py": ("ed25519_did_key",)}
 
 PAGES = ("index.html", "anchors.html")
 MODULE = "common.mjs"

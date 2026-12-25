@@ -210,6 +210,8 @@ const log = (text) => $("log").append(el("li", { text }));
 const READER = `
 import base64
 from importlib.util import find_spec
+from fmverify.base58 import ed25519_did_key
+from fmverify.base58 import ed25519_did_key
 from fmverify.pdf import extract
 page_reads_map = find_spec("fmverify.authorship") is not None
 def page_enclosed(b64, name):
@@ -241,6 +243,10 @@ def page_read(b64):
         proof = at(a, "opentimestamps_b64")
     if isinstance(proof, str):
         out["proofs"] = [proof]
+    try: # the key as the Ledger names it: a record certificate gives it in hex
+        out["did"] = out["issuer"] if out["issuer"].startswith("did:key:") else ed25519_did_key(bytes.fromhex(out["issuer"]))
+    except Exception:
+        out["did"] = None
     return json.dumps(out)
 `;
 const pyodide = loadVerifier().then(({ py, wheelHash }) => {
@@ -446,6 +452,42 @@ function whoseKey(first, issuer) {
   return el("p", { class: "whose" }, el("strong", { text: "Whose key is it? " }), el("span", { text: `${first} Anyone can make a key and sign a certificate `
     + "with it, under any name. Compare this key with the one the company or the Ledger gives you: " }), el("code", { text: issuer }));
 }
+// Whether the Ledger made the key (its docs/KEYS.md, Is a key ours): asked only when the reader presses, and only for this
+// key. The answer is the Ledger's word, so it stands beside the verdict and changes nothing in it.
+const KEYS = "https://fundingmachine-ledger.vercel.app/api/keys";
+const day = (iso) => { const d = new Date(iso); if (Number.isNaN(d.getTime())) throw new Error("a time in the answer cannot be read"); return `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`; };
+async function askKey(did) {
+  const r = await fetch(`${KEYS}?did=${encodeURIComponent(did)}`, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20000) });
+  const said = await r.json();
+  if (r.status === 404 && said && said.error && said.error.code === "key_unknown") {
+    return [false, "No.", "The Ledger did not make this key, so it did not issue this certificate."];
+  }
+  const k = r.status === 200 && said && said.contract === "ledger-keys/v0" && said.key;
+  if (!k || k.did !== did) throw new Error(`the Ledger answered in a way this page does not read (status ${r.status})`);
+  if (k.status === "active") return [true, "Yes.", "The Ledger made this key and signs with it today."];
+  if (k.status === "retired") return [true, "Yes.", `The Ledger made this key and stopped signing with it on ${day(k.until)}. What it signed before then still counts.`];
+  if (k.status === "compromised") {
+    return [false, "Take care.", `The Ledger made this key, and the key leaked. The Ledger recorded the leak on ${day(k.compromised_at)}, and it can have happened earlier. `
+      + "Rely on this certificate only if its anchor shows that it existed before the leak."];
+  }
+  throw new Error("the Ledger gave a status this page does not know");
+}
+function keyQuestion(did) {
+  const button = el("button", { type: "button", class: "secondary", id: "ask-key", text: "Ask the Ledger whether it made this key" });
+  const answer = el("div", { id: "key-answer", role: "status" });
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    answer.replaceChildren(el("p", { text: "Asking." }));
+    try {
+      const [good, word, text] = await askKey(did);
+      answer.replaceChildren(el("p", { class: good ? "" : "err" }, el("strong", { text: `${word} ` }), el("span", { text })));
+    } catch (e) {
+      answer.replaceChildren(el("p", {}, el("strong", { text: "Not checked. " }), el("span", { text: `The Ledger's answer could not be had: ${String(e && e.message || e)}. This says nothing about the key.` })));
+    }
+    button.disabled = false;
+  });
+  return [button, el("p", { class: "muted", text: "This sends the key above to fundingmachine-ledger.vercel.app, FundingMachine's own server, which also sees your IP address. Nothing else is sent." }), answer];
+}
 // How far the certificate's time rests on anyone but its issuer: said beside the outcome, because a certificate
 // younger than its anchor is valid all the same.
 function outside(verdict, cert) {
@@ -463,7 +505,7 @@ async function render(verdict, x) {
   const box = el("div", { class: `outcome ${verdict.outcome}` }, el("div", { class: "word", text: verdict.outcome.toUpperCase() }),
     el("p", { text: verdict.statement }));
   const later = outside(verdict, x.cert);
-  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer));
+  if (x.cert.issuer && verdict.outcome !== "invalid") box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did) : []));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);
@@ -473,7 +515,7 @@ async function render(verdict, x) {
   if (left.length) out.append(el("h3", { text: "Other checks" }), checkList(left));
   out.append(...listSection("Relied on", verdict.relies_on || []), ...listSection("Does not establish", verdict.does_not_establish || []));
   if (x.cert.issuer) out.append(el("h3", { text: "The issuer's key" }), el("p", {}, el("code", { text: x.cert.issuer }),
-    el("span", { text: " Compare it with a key the issuer publishes somewhere you trust. This page keeps no list of keys and does not say whose key it is." })));
+    el("span", { text: " Compare it with a key the issuer publishes somewhere you trust. This page keeps no list of keys. The button beside the outcome asks the Ledger about this one." })));
   if (x.headerRows.length) {
     out.append(el("h3", { text: "The Bitcoin block headers relied on" }), el("p", { text: x.headerNote }), headerTable(x.headerRows),
       el("p", {}, el("span", { text: "Save them: " }), ...x.headerFiles.flatMap(([n, t]) => [download(n, t, "text/plain"), el("span", { text: " " })])));

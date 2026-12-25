@@ -60,10 +60,21 @@ def test_the_pages_ask_only_the_hosts_their_policy_allows():
     assert set(consts.values()) | set(re.findall(r'"(https://[^"/]+)"', explorers)) == allowed
     # Every request goes through get(), in the module, and get() is called only with those constants, the explorers or a
     # file of the site's own that site.json names.
-    assert [len(re.findall(r"\bfetch\(", s)) for s in SCRIPTS.values()] == [0, 0, 1]
+    # The one exception is the certificate page's question to the Ledger, tested below.
+    assert {name: len(re.findall(r"\bfetch\(", s)) for name, s in SCRIPTS.items() if "fetch(" in s} == {"index.html": 1, list(SCRIPTS)[2]: 1}
     for name, script in SCRIPTS.items():
         for arg in re.findall(r"(?<![.\w])(?<!function )get\(([^,)]+)", script):
             assert re.match(r'`\$\{(base|RECORD|origin)\}|site\.(wheel\.file|roots_file|anchors_file|example\.file)$|"site\.json"$', arg.strip()), (name, arg)
+
+
+def test_the_ledger_is_asked_about_one_key_only_when_the_reader_presses_the_button():
+    script = SCRIPTS["index.html"]
+    assert re.findall(r'^const KEYS = "(.*?)";$', script, re.M) == ["https://fundingmachine-ledger.vercel.app/api/keys"]
+    assert re.findall(r"\bfetch\((.*?), \{(.*?)\}\);", script) == [
+        ("`${KEYS}?did=${encodeURIComponent(did)}`",
+         ' cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20000) ')]
+    calls = [m.start() for m in re.finditer(r"(?<!function )\baskKey\(", script)]
+    assert len(calls) == 1 and script.rfind('button.addEventListener("click"', 0, calls[0]) > script.rfind("function ", 0, calls[0])
 
 
 def test_the_certificate_page_sends_nothing_the_reader_gave():
@@ -221,7 +232,7 @@ def test_a_release_whose_wheel_lacks_what_the_pages_import_is_refused():
                 z.writestr(f"fmverify/{name}.py", text)
         return buf.getvalue()
 
-    api, pdf = ((ROOT / "src" / "fmverify" / f"{n}.py").read_text(encoding="utf-8") for n in ("api", "pdf"))
-    assert build_page.page_can_run(wheel(api=api, pdf=pdf)) == []
-    assert build_page.page_can_run(wheel(api="def verify_json(s):\n    pass\n", pdf=pdf)) == ["verify", "bitcoin_heights"]
-    assert build_page.page_can_run(wheel()) == ["verify", "verify_json", "bitcoin_heights", "extract"]
+    api, pdf, base58 = ((ROOT / "src" / "fmverify" / f"{n}.py").read_text(encoding="utf-8") for n in ("api", "pdf", "base58"))
+    assert build_page.page_can_run(wheel(api=api, pdf=pdf, base58=base58)) == []
+    assert build_page.page_can_run(wheel(api="def verify_json(s):\n    pass\n", pdf=pdf, base58=base58)) == ["verify", "bitcoin_heights"]
+    assert build_page.page_can_run(wheel()) == ["verify", "verify_json", "bitcoin_heights", "extract", "ed25519_did_key"]
