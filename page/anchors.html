@@ -153,7 +153,7 @@ pyodide.then(({ wheelHash }) => {
 async function readMirror(commit) {
   const base = `${MIRROR}/${commit}/anchors`;
   const files = new Map();
-  const index = await get(`${base}/index.jsonl`, { allow404: true });
+  const index = await get(`${base}/index.jsonl`, { allow404: true, tries: 6 });
   if (index === null) throw new Error(`the mirror has no anchors/index.jsonl at commit ${commit}`);
   files.set("index.jsonl", index);
   const paths = new TextDecoder().decode(index).split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l).path);
@@ -162,7 +162,7 @@ async function readMirror(commit) {
   log(`index.jsonl at ${commit.slice(0, 12)} lists ${paths.length} anchors.`);
   let done = 0;
   await pool(paths, 6, async (p) => {
-    const manifest = await get(`${base}/${p}/manifest.json`, { allow404: true });
+    const manifest = await get(`${base}/${p}/manifest.json`, { allow404: true, tries: 6 });
     if (manifest === null) return;
     files.set(`${p}/manifest.json`, manifest);
     let named = ["root.preimage"];
@@ -172,7 +172,7 @@ async function readMirror(commit) {
       named = [pr.preimage, pr.opentimestamps && pr.opentimestamps.file, ...((pr.rfc3161 || []).map((t) => t && t.file)), "root.preimage"];
     } catch { /* the verifier reports an unreadable manifest */ }
     for (const name of new Set(named.filter((n) => typeof n === "string" && SAFE_NAME.test(n)))) {
-      const data = await get(`${base}/${p}/${name}`, { allow404: true });
+      const data = await get(`${base}/${p}/${name}`, { allow404: true, tries: 6 });
       if (data !== null) files.set(`${p}/${name}`, data);
     }
     if (++done % 10 === 0 || done === paths.length) log(`Fetched ${done} of ${paths.length} anchors from the mirror.`);
@@ -186,7 +186,7 @@ async function crossCheck(files) {
   const differ = [];
   await pool(rows, 6, async ([path, data]) => {
     const h = await sha256(data);
-    const got = await get(`${RECORD}?path=${encodeURIComponent(path)}&sha256=${h}`, { allow404: true });
+    const got = await get(`${RECORD}?path=${encodeURIComponent(path)}&sha256=${h}`, { allow404: true, tries: 6 });
     if (got === null) differ.push(`${path}: the record holds no version with this SHA-256`);
     else if (await sha256(got) !== h) differ.push(`${path}: the record answered with other bytes`);
   });

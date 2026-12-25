@@ -498,7 +498,7 @@ function difference(r, { notes, doubts, word_file: fromWord }, lead) {
   if (r.turned) notes.push(`What you received holds ${plural(r.turned, "character")} that turn${r.turned === 1 ? "s" : ""} the order of the text round, so 12 can be shown as 21. Words with one count as different.`);
   for (const [here, where] of [[true, "What you received"], [false, "The certified text"]]) {
     const only = r.dashes.filter((d) => d.received === here);
-    if (only.length) notes.push(`${where} alone has a dash at the start of ${plural(only.length, "line")}, read as a list's and left out of the comparison. If one can mean minus, read that line yourself: ${only.slice(0, 5).map((d) => `"${here ? "- " : ""}${d.words}"`).join(", ")}${only.length > 5 ? " and more" : ""}.`);
+    if (only.length) notes.push(`${where} alone has a dash at the start of ${plural(only.length, "line")}, read as a list's and left out of the comparison. If one can mean minus, read that line yourself: ${only.slice(0, 5).map((d) => `"${d.words}"`).join(", ")}${only.length > 5 ? " and more" : ""}.`);
   }
   if (r.mended) notes.push(`${plural(r.mended, "word")} broken at the end of a line ${r.mended === 1 ? "was" : "were"} joined again.`);
   out.push(el("div", { class: "note" }, el("h3", { text: "What was compared" }), el("p", { text: "Words, digits and punctuation, in their order. Line breaks, spacing, bullets, and the different forms of quotation marks and dashes do not count. "

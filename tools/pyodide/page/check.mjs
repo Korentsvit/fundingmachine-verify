@@ -27,6 +27,7 @@ async function run(name, { query = `?commit=${commit}`, alter = {}, expect, view
   const page = await browser.newPage(viewport ? { viewport } : {});
   const refused = [];
   const asked = new Set();
+  let busy = 4; // GitHub answers the first proof file 503 this many times, as it did on 25 December 2026
   page.on("console", (m) => { if (/Content Security Policy|Refused to/i.test(m.text())) refused.push(m.text().slice(0, 200)); });
   page.on("pageerror", (e) => refused.push(`page error: ${String(e).slice(0, 200)}`));
   await page.route(/^https:\/\/raw\.githubusercontent\.com\//, (route) => {
@@ -35,6 +36,7 @@ async function run(name, { query = `?commit=${commit}`, alter = {}, expect, view
     const m = u.pathname.match(/^\/Korentsvit\/fundingmachine-anchors\/([0-9a-f]{40})\/anchors\/(.+)$/);
     const file = m && m[1] === commit ? join(anchorsDir, ...m[2].split("/")) : null;
     if (!file || m[2].includes("..") || !existsSync(file)) return route.fulfill({ status: 404, headers: cors, body: "404: Not Found" });
+    if (m[2].endsWith("root.preimage") && busy && (asked.busy ??= m[2]) === m[2]) { busy -= 1; return route.fulfill({ status: 503, headers: cors, body: "" }); }
     return route.fulfill({ status: 200, headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" }, body: readFileSync(file) });
   });
   await page.route(/^https:\/\/fundingmachine-ledger\.vercel\.app\/api\/anchors/, (route) => {
@@ -73,6 +75,7 @@ let failed = 0;
 failed += await run("the mirror at the commit, both explorers, the record compared", {
   expect: (v, s, asked) => [
     ...(v.outcome === "valid" ? [] : [`outcome ${v.outcome || v.error}, expected valid`]),
+    ...(asked.busy ? [] : ["no file was refused at first"]),
     ...(s.text.includes("VALID") && s.text.includes("Relied on") && s.text.includes("Does not establish") ? [] : ["the outcome, Relied on or Does not establish is not shown"]),
     ...(s.text.includes("held the same bytes for all") ? [] : ["the record comparison is not stated"]),
     ...(s.headerRows === heights.size ? [] : [`${s.headerRows} header rows shown, ${heights.size} expected`]),
