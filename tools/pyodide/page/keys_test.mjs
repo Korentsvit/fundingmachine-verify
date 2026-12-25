@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 
 const repo = resolve(process.argv[2]);
 globalThis.fetch = async () => new Response("{}"); // common.mjs reads its site.json as it loads; nothing here asks for more
-const { askAbout, fixedAt } = await import(pathToFileURL(join(repo, "page", "certificates.mjs")).href);
+const { askAbout, changesAfterSigning, fixedAt } = await import(pathToFileURL(join(repo, "page", "certificates.mjs")).href);
 let failed = 0;
 const want = (ok, text) => { if (!ok) { failed += 1; console.log(`FAIL ${text}`); } };
 
@@ -51,5 +51,24 @@ want(fixedAt(verdict("rfc3161.0", "rfc3161.1"), cert, "") === T(9, 5), "the earl
 want(fixedAt(verdict("rfc3161.0"), cert, "") === T(9, 10), "a token that was not checked is taken");
 want(fixedAt(verdict(), cert, real) === null, "a time with no proof that held");
 want(fixedAt(verdict("opentimestamps"), cert, "# note\n" + real.split("\n").filter((l) => l.startsWith("971901 ")).join("\n")) === "2026-10-17T19:55:21.000Z", "the block's own time is not read");
-console.log(failed ? `${failed} failed` : "ok   the Ledger's answers about keys, rule by rule");
+
+// The changes made after a signature: one of each kind of answer, and the older contract, which has no place for one.
+const { events } = JSON.parse(readFileSync(join(repo, "tools", "pyodide", "page", "changed", "events.json"), "utf8"));
+const after = changesAfterSigning(events, 15);
+want(JSON.stringify(after.signed) === "[4,15]" && after.later === 0, `signatures ${JSON.stringify(after.signed)}`);
+want(JSON.stringify(after.changes.map((c) => [c.seq, c.reason.split(":")[0], c.note])) === JSON.stringify([[7, "No reason was asked for after signing", false], [8, "No reason was asked for after signing", false],
+  [11, "Not known", false], [12, "Asked, and none was given", false], [13, "Another reason", true], [14, "The funder asked for it", false]]), JSON.stringify(after.changes));
+want(after.changes[1].what === "A source was detached: it was superseded", after.changes[1].what);
+want(after.reasons.reduce((n, r) => n + r[1], 0) === 6, "the counts do not add up");
+const strange = { ...events[13], seq: 999 };
+for (const [what, list, later] of [["an event with a later number among the covered ones", [...events.slice(0, 8), strange, ...events.slice(8)], 1],
+  ["something that is no event", [...events.slice(0, 8), null, "x", { type: "edit.insert" }, ...events.slice(8)], 0]]) {
+  const got = changesAfterSigning(list, 15);
+  want(got && JSON.stringify(got.changes) === JSON.stringify(after.changes) && got.later === later, `${what}: ${JSON.stringify(got)}`);
+}
+for (const [what, list] of [["a repeated number", [...events, events[13]]], ["a missing one", events.filter((e) => e.seq !== 9)], ["two changed round", [events[1], events[0], ...events.slice(2)]]])
+  want(changesAfterSigning(list, 15) === null, `${what}: a list all the same`);
+const first = changesAfterSigning(events, 4); // a certificate about the first signature
+want(first.signed.length === 1 && !first.changes.length && first.later === 11, `later events are read as part of an earlier certificate: ${JSON.stringify(first)}`);
+console.log(failed ? `${failed} failed` : "ok   the Ledger's answers about keys, and the reasons for later changes, rule by rule");
 process.exit(failed ? 1 : 0);

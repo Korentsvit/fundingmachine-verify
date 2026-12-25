@@ -1,0 +1,164 @@
+{
+ "@context": [
+  "https://www.w3.org/ns/credentials/v2"
+ ],
+ "id": "urn:uuid:3c2f1e0d-0000-4000-8000-00000000c0de",
+ "type": [
+  "VerifiableCredential",
+  "ProvenanceCertificate"
+ ],
+ "issuer": {
+  "id": "did:key:z6MkoGSevtRX7xk5UxVTQLgmu1WwhE2SMErWJk8LFA1Sc2Pu",
+  "name": "Provenance Ledger"
+ },
+ "validFrom": "2026-10-16T09:10:00.000Z",
+ "credentialSubject": {
+  "type": "DocumentWritingRecord",
+  "contract": "ledger-certificate/v0",
+  "scope_statement": "This record shows how this document was written in this environment; it does not detect AI, certify originality, or prove what the author consulted elsewhere.",
+  "tenant_id": "fixture",
+  "doc_id": "74e3317b-971c-4bcf-b24f-52fd656bfc09",
+  "document": {
+   "exported_sha256": "81a94fb9eb7e9558aa8e7087993bae32f8e42d3f2f8cfe6e6995647618a80ca4",
+   "media_type": "text/plain",
+   "byte_length": 66,
+   "doc_hash": "d4b242fe325326c481347007b9de091324443968cc96a932bce2f768460b2f9e",
+   "key_commitment": "8c4a87672e88d5cc13c6e0125e84eaa4c35d0dcead1c0ec16e1331fdb2c42904"
+  },
+  "signed": {
+   "seq": 15,
+   "event_hash": "bc725b0a6cb5102c31294c48e6fcfc9876336b55b09b53d81ee32e7eb7afced3",
+   "ts": "2026-10-16T08:00:15.000Z",
+   "actor_id": "person:0f1x",
+   "declaration_hash": "27d086dabce1ac09ab22a2f963b7c01cb22e697fea5bd1f06107504ca2b76cd0"
+  },
+  "chain": {
+   "first_event_hash": "643917f9712ea2f09a136efd1601aeb27d6e98352bd3ba1fe4a0a8299e80d354",
+   "events": 15,
+   "sessions": [
+    {
+     "session_id": "fe798b61-2d7a-4ed6-98e4-07f746bab742",
+     "key_id": "e8c43e9434e619014ba8e8d556bbb63a44f00c198e8012c6e6e32a25f3258737",
+     "public_key": "a1shZc_eLB8QUsKZByx8I4bh0QpFRV1Re_165czQh_s",
+     "client": {
+      "name": "fm-verify-fixture-writer",
+      "version": "0.1.0"
+     },
+     "opened_seq": 1,
+     "closed_seq": 5
+    },
+    {
+     "session_id": "7d162e62-55b8-44f0-9fac-26381fab6692",
+     "key_id": "11df3ca477600b000381c5a9d5552f11d6743087d709f6bf385b3262350badc1",
+     "public_key": "RXeCWwKSHZH2SZEHE3G3KOrLyJxRV23gnxi6OBod8TQ",
+     "client": {
+      "name": "fm-verify-fixture-writer",
+      "version": "0.1.0"
+     },
+     "opened_seq": 6,
+     "closed_seq": 9
+    },
+    {
+     "session_id": "8f47be2c-0390-47b8-b783-685c0debf004",
+     "key_id": "f4cc742648985a89a27d8f9a3df4ccbf96025e60500a4a4064ad28f77a80ca30",
+     "public_key": "6_IqGCWUhGfDu4zN70ECa4ZpQh9o8_w0klu0cQs12Qg",
+     "client": {
+      "name": "fm-verify-fixture-writer",
+      "version": "0.1.0"
+     },
+     "opened_seq": 10,
+     "closed_seq": null
+    }
+   ]
+  },
+  "authorship": {
+   "contract": "authorship-map/v0",
+   "map_sha256": "002f63284671ca47fd707380c812954dbda772a980735407649e0bb394b02e6f",
+   "unit": "unicode_code_point",
+   "document": {
+    "total": 65,
+    "counts": {
+     "human_typed": 62,
+     "imported": 0,
+     "tool_generated": 0,
+     "tool_edited": 3
+    },
+    "percent": {
+     "human_typed": "95.4",
+     "imported": "0.0",
+     "tool_generated": "0.0",
+     "tool_edited": "4.6"
+    }
+   },
+   "sections": [
+    {
+     "section_id": "approach",
+     "section_ref": "call:example/approach",
+     "statements": 1,
+     "total": 65,
+     "counts": {
+      "human_typed": 62,
+      "imported": 0,
+      "tool_generated": 0,
+      "tool_edited": 3
+     },
+     "percent": {
+      "human_typed": "95.4",
+      "imported": "0.0",
+      "tool_generated": "0.0",
+      "tool_edited": "4.6"
+     }
+    }
+   ],
+   "fidelity": {
+    "total": 65,
+    "counts": {
+     "live": 62,
+     "snapshot_diff": 0,
+     "tool_report": 3,
+     "reconstructed": 0,
+     "declared": 0
+    },
+    "percent": {
+     "live": "95.4",
+     "snapshot_diff": "0.0",
+     "tool_report": "4.6",
+     "reconstructed": "0.0",
+     "declared": "0.0"
+    }
+   },
+   "activity": {
+    "inserted": {
+     "human_typed": 72,
+     "imported": 3,
+     "tool_generated": 0,
+     "tool_edited": 3
+    },
+    "deleted": 13
+   }
+  },
+  "tools": [
+   {
+    "tool_name": "Example Assistant",
+    "model_id": "example-model-1"
+   }
+  ],
+  "evidence": {
+   "statements": 1,
+   "statements_with_evidence": 0,
+   "bindings": []
+  },
+  "ledger_root": null
+ },
+ "proof": {
+  "type": "DataIntegrityProof",
+  "cryptosuite": "eddsa-jcs-2022",
+  "created": "2026-10-16T09:10:00.000Z",
+  "verificationMethod": "did:key:z6MkoGSevtRX7xk5UxVTQLgmu1WwhE2SMErWJk8LFA1Sc2Pu#z6MkoGSevtRX7xk5UxVTQLgmu1WwhE2SMErWJk8LFA1Sc2Pu",
+  "proofPurpose": "assertionMethod",
+  "@context": [
+   "https://www.w3.org/ns/credentials/v2"
+  ],
+  "proofValue": "zSS4RB6JXdKkLdpNwP5X3z5tEBo6V2n2ngRunEuKjdbKkcfsRcwEUNW1AqhWG6j8T1cYhjgNvyDhBMaQdF3oYk3E"
+ }
+}
