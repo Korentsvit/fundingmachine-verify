@@ -542,12 +542,13 @@ function told(d, r) {
   return el("tr", {}, kind, side(r.certified, d.a), side(r.received, d.b));
 }
 // `doubts`: why Word may show other words than were read. The text is then never called the same.
-function difference(r, notes, doubts, lead) {
+function difference(r, { notes, doubts, word_file: fromWord }, lead) {
   const [word, text] = doubts.length && /same|contains/.test(r.outcome)
     ? ["This page cannot tell.", "It read the certified words in the file, but Word can show a reader something else. Open the file, select all of its text, copy it, and paste it into the box above."]
     : TOLD[r.outcome](r.count);
   // Its own neutral frame: the coloured one belongs to the verdict.
   const box = el("div", { class: "compared" }, lead, el("p", {}, el("strong", { text: word })), el("p", { text }), ...doubts.map((d) => el("p", { text: d })));
+  if (fromWord && !doubts.length && /same|contains/.test(r.outcome)) box.append(el("p", { text: "These are the words the file holds. If a decision depends on them, also open the file, copy all of its text and paste it into the box above." }));
   const out = [box];
   if (r.outcome !== "another" && r.differences.length) {
     const heads = () => el("thead", {}, el("tr", {}, ...["What", "The certified text", "What you received"].map((h) => el("th", { scope: "col", text: h }))));
@@ -606,7 +607,7 @@ function comparison(py, certified, first, outcome) {
     try {
       const mine = await wordsOf(py, certified.name, certified.bytes), theirs = await read();
       const r = compare(mine.text, theirs.text);
-      answer.replaceChildren(...(name ? [el("p", { class: "muted", text: `Compared: ${name}.` })] : []), ...difference(r, [...theirs.notes], theirs.doubts, lead()));
+      answer.replaceChildren(...(name ? [el("p", { class: "muted", text: `Compared: ${name}.` })] : []), ...difference(r, theirs, lead()));
       window.COMPARED = { outcome: r.outcome, doubts: theirs.doubts, count: r.count, kinds: r.differences.map((d) => d.kind) };
     } catch (e) {
       const text = String(e && e.message || e);

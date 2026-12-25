@@ -57,9 +57,19 @@ FORMS = {
 LINKS = ("http://schemas.openxmlformats.org/officeDocument/2006/relationships/", "http://purl.oclc.org/ooxml/officeDocument/relationships/")
 MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 RELATIONSHIP = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
-# What Word itself puts around the text of a drawing or a text box.
-DRAWN = re.compile(r"http://schemas\.openxmlformats\.org/drawingml/|http://purl\.oclc\.org/ooxml/drawingml/|urn:schemas-microsoft-com:(vml|office:)"
-                   r"|http://schemas\.microsoft\.com/office/(word|drawing)/")
+# What Word itself puts around the text of a drawing or a text box. Whole names only: Word leaves out what it does not know.
+DRAWN = {
+    *(f"http://schemas.openxmlformats.org/drawingml/2006/{x}" for x in
+      ("main", "wordprocessingDrawing", "picture", "chart", "diagram", "lockedCanvas", "chartDrawing")),
+    *(f"http://purl.oclc.org/ooxml/drawingml/{x}" for x in
+      ("main", "wordprocessingDrawing", "picture", "chart", "diagram", "lockedCanvas", "chartDrawing")),
+    *(f"http://schemas.microsoft.com/office/word/2010/wordprocessing{x}" for x in ("Shape", "Group", "Canvas", "Drawing", "Ink")),
+    "http://schemas.microsoft.com/office/drawing/2010/main", "http://schemas.microsoft.com/office/drawing/2014/main",
+    "urn:schemas-microsoft-com:vml", "urn:schemas-microsoft-com:office:office", "urn:schemas-microsoft-com:office:word",
+}
+# Fields Word leaves as the file last held them until someone asks for them anew. It works out any other by itself.
+KEPT = {"HYPERLINK", "TOC", "REF", "PAGEREF", "SEQ", "CITATION", "BIBLIOGRAPHY", "ADDIN"}
+OFF = ("0", "false", "off")
 RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]")
 
 
@@ -71,15 +81,17 @@ def _split(e: ElementTree.Element) -> tuple[str, str]:
 class _Story:
     """One Word file's text, and what was seen on the way: ``notes`` to say, ``doubts`` that rule out "the same"."""
 
-    def __init__(self, w: str, hiding: set[str], hides_all: bool):
+    def __init__(self, w: str, hiding: set[str] = frozenset(), turning: set[str] = frozenset(), renews: bool = False):
         self.w, self.m = w, FORMS[w]
-        self.hiding, self.hides_all = hiding, hides_all
+        # The styles that hide text and that turn it round, with "" among them when text of no style is meant too.
+        self.hiding, self.turning, self.renews = hiding, turning, renews
+        self.drawn = 0  # how many drawings the walk is inside
         self.saw: set[str] = set()
-        self.fields: list[str] = []  # each open field: in its "code", which Word does not show, or its "result"
+        self.fields: list[list] = []  # each open field: its code so far, and whether the walk is still in the code
         self.notes: dict[str, list[str]] = {"footnoteReference": [], "endnoteReference": []}
 
     def on(self, e: ElementTree.Element) -> bool:
-        return e.get(f"{{{self.w}}}val") not in ("0", "false", "off")
+        return e.get(f"{{{self.w}}}val") not in OFF
 
     def properties(self, e: ElementTree.Element) -> list[tuple[str, ElementTree.Element]]:
         """Every setting under a run's or a paragraph's properties, but for what a tracked change says it was before."""
@@ -98,26 +110,52 @@ class _Story:
         for name, x in self.properties(e):
             if name in ("vanish", "hidden") and self.on(x):
                 self.saw.add("hidden")
-            elif name in ("pStyle", "rStyle", "tblStyle") and x.get(f"{{{self.w}}}val") in self.hiding:
-                self.saw.add("hidden")
+            elif name in ("pStyle", "rStyle", "tblStyle"):
+                style = x.get(f"{{{self.w}}}val")
+                if style in self.hiding:
+                    self.saw.add("hidden")
+                if name == "tblStyle" and style in self.turning:
+                    self.saw.add("order")
+            elif name == "bidiVisual" and self.on(x):
+                self.saw.add("order")  # the columns of the table stand from right to left
+            elif name in ("cellDel", "cellMerge") or (name == "del" and e.tag == f"{{{self.w}}}trPr"):
+                self.saw.add("removed")
             elif name == "vertAlign" and x.get(f"{{{self.w}}}val") != "baseline":
                 self.saw.add("raised")
+
+    def turned(self, e: ElementTree.Element, holder: str, setting: str, style: str) -> bool:
+        """Whether a run or a paragraph is set to run from the right, and holds words but no right-to-left letter."""
+        own = [x for pr in e if _split(pr) == (self.w, holder) for x in self.properties(pr)]
+        if not ("" in self.turning or any((name == setting and self.on(x)) or (name == style and x.get(f"{{{self.w}}}val") in self.turning)
+                                          for name, x in own)):
+            return False
+        said = "".join("".join(t.itertext()) for t in e.iter(f"{{{self.w}}}t"))
+        return bool(said.strip()) and not RIGHT_TO_LEFT.search(said)
+
+    def field(self, code: str) -> None:
+        name = (code.split() or [""])[0].upper()
+        self.saw.add("fields" if name in KEPT and not self.renews else "bound")
 
     def text(self, root: ElementTree.Element, depth: int = 0) -> str:
         if depth > 20:
             raise CannotRead(ODD)
         out: list[str] = []
         # Walked with a stack of its own: a file can nest deeper than Python may recurse.
-        stack: list[ElementTree.Element | str] = [root]
+        stack: list[ElementTree.Element | str | None] = [root]
         while stack:
             e = stack.pop()
             if isinstance(e, str):
                 out.append(e)
                 continue
+            if e is None:
+                self.drawn -= 1
+                continue
             space, kind = _split(e)
             if space == MC and kind == "AlternateContent":
                 # Word shows the first Choice it understands, or else the Fallback. Which one is not for this page to say.
                 read = [self.text(x, depth + 1) for x in e if _split(x) in ((MC, "Choice"), (MC, "Fallback"))]
+                if (MC, "Fallback") not in [_split(x) for x in e]:
+                    read.append("")  # a program that knows none of the choices shows nothing
                 if len({" ".join(t.split()) for t in read}) > 1:
                     self.saw.add("either")
                 if read:
@@ -130,7 +168,8 @@ class _Story:
                     out.append("".join(e.itertext()))
                     continue
             elif space != self.w:
-                if space != MC and not DRAWN.match(space) and any(t.strip() for t in e.itertext()):
+                known = space == MC or (space in DRAWN and self.drawn and kind not in ("ext", "extLst"))
+                if not known and any(t.strip() for t in e.itertext()):
                     self.saw.add("foreign")
             elif self.word(e, kind, out, stack):
                 continue
@@ -149,6 +188,8 @@ class _Story:
         if kind in ("pPr", "rPr", "tblPr", "trPr", "tcPr"):
             self.settle(e)
             return True
+        if kind == "instrText" and self.fields and self.fields[-1][1]:
+            self.fields[-1][0] += "".join(e.itertext())
         if kind in ("delText", "instrText", "sectPr"):
             return True
         if kind == "sdtPr":
@@ -162,29 +203,38 @@ class _Story:
             self.saw.add("other")
         elif kind in ("drawing", "pict", "object"):
             self.saw.add("pictures")
+            self.drawn += 1
+            stack.append(None)
         elif kind in ("bdo", "dir"):
             self.saw.add("order")
         elif kind in ("fldSimple", "fldChar"):
-            if e.get(f"{{{self.w}}}dirty") not in (None, "0", "false", "off"):
+            if e.get(f"{{{self.w}}}dirty") not in (None, *OFF):
                 self.saw.add("bound")
-            self.saw.add("fields")
             step = e.get(f"{{{self.w}}}fldCharType")
-            if step == "begin":
-                self.fields.append("code")
-            elif step == "separate" and self.fields:
-                self.fields[-1] = "result"
-            elif step == "end" and self.fields:
-                self.fields.pop()
+            if kind == "fldSimple":
+                self.field(e.get(f"{{{self.w}}}instr") or "")
+            elif step == "begin":
+                self.fields.append(["", True])
+            elif step in ("separate", "end") and self.fields:
+                if self.fields[-1][1]:
+                    self.field(self.fields[-1][0])
+                self.fields[-1][1] = False
+                if step == "end":
+                    self.fields.pop()
         elif kind == "r":
-            rtl = any(name == "rtl" and self.on(x) for pr in e if _split(pr) == (self.w, "rPr") for name, x in self.properties(pr))
-            if rtl:
-                said = "".join(t.text or "" for t in e.iter(f"{{{self.w}}}t"))
-                if said.strip() and not RIGHT_TO_LEFT.search(said):
-                    self.saw.add("order")
+            if self.turned(e, "rPr", "rtl", "rStyle"):
+                self.saw.add("order")
+        elif kind == "p":
+            if self.turned(e, "pPr", "bidi", "pStyle"):
+                self.saw.add("order")
+            # A paragraph whose end is deleted runs into the next one once the change is accepted.
+            gone = any(_split(x) == (self.w, "del") for pr in e.findall(f"{{{self.w}}}pPr") for r in pr.findall(f"{{{self.w}}}rPr") for x in r)
+            if gone and any("".join(t.itertext()).strip() for t in e.iter(f"{{{self.w}}}t")):
+                self.saw.add("removed")
         elif kind == "t":
             if len(e):
                 self.saw.add("foreign")
-            if "code" in self.fields and (e.text or "").strip():
+            if any(inside for _, inside in self.fields) and (e.text or "").strip():
                 self.saw.add("hidden")
             out.append("".join(e.itertext()))
             return True
@@ -215,10 +265,12 @@ DOUBTS = {
     "hidden": "The file has text, or a style in use, that is set to be hidden. Word does not show hidden text. It was compared with the rest.",
     "order": "The file turns the direction of some text round, so it can be shown in another order than it is written.",
     "bound": "The file has boxes or fields that Word fills again when it opens the file, so it can show other words there.",
+    "removed": "The file marks a table row, a cell or the end of a paragraph as deleted. Word leaves it out once the change is accepted.",
     "other": "The file brings in another document, which was not read.",
 }
 ALWAYS = ["Page headers, page footers, comments and automatic list numbers are not part of the text compared.",
-          "Words that are crossed out, too pale or too small to see, or in a font that draws other signs, were compared like the rest."]
+          "Words that are crossed out, too pale or too small to see, covered by a picture, or in a font that draws other signs, were "
+          "compared like the rest."]
 
 
 def _links(z: zipfile.ZipFile, names: dict[str, str], part: str) -> dict[str, list[str]]:
@@ -238,21 +290,31 @@ def _links(z: zipfile.ZipFile, names: dict[str, str], part: str) -> dict[str, li
     return out
 
 
-def _hiding(root: ElementTree.Element, w: str) -> tuple[set[str], bool]:
-    """The styles that hide text, themselves or through the style they build on, and whether plain text is hidden too.
-    A style that turns hiding off again is still counted: to say so once too often costs a look, not a wrong answer."""
-    story = _Story(w, set(), False)
-    hides = lambda e: any(name == "vanish" and story.on(x) for name, x in story.properties(e))  # noqa: E731
-    val, styles = f"{{{w}}}val", root.findall(f"{{{w}}}style")
+def _styles(root: ElementTree.Element, w: str) -> tuple[set[str], set[str]]:
+    """The styles that hide text and those that turn it round, themselves or through the style they build on, with "" when
+    text of no style is meant too. A style that turns the setting off again is still counted: to say so once too often
+    costs a look, not a wrong answer."""
+    story, val, styles = _Story(w), f"{{{w}}}val", root.findall(f"{{{w}}}style")
     ids = {s: s.get(f"{{{w}}}styleId") or "" for s in styles}
-    hiding = {ids[s] for s in styles if hides(s)}
-    while True:
-        more = {ids[s] for s in styles for b in s.findall(f"{{{w}}}basedOn") if b.get(val) in hiding} - hiding
-        if not more:
-            break
-        hiding |= more
-    first = {ids[s] for s in styles if s.get(f"{{{w}}}default") not in (None, "0", "false", "off")}
-    return hiding, bool(first & hiding) or any(hides(d) for d in root.findall(f"{{{w}}}docDefaults"))
+
+    def having(settings: tuple, row_settings: tuple = ()) -> set[str]:
+        def sets(e: ElementTree.Element) -> bool:
+            return (any(name in settings and story.on(x) for name, x in story.properties(e))
+                    or any(name in row_settings and story.on(x) for row in e.iter(f"{{{w}}}trPr") for name, x in story.properties(row)))
+
+        found = {ids[s] for s in styles if sets(s)}
+        while True:
+            more = {ids[s] for s in styles for b in s.findall(f"{{{w}}}basedOn") if b.get(val) in found} - found
+            if not more:
+                break
+            found |= more
+        first = {ids[s] for s in styles if s.get(f"{{{w}}}default") not in (None, *OFF)}
+        if first & found or any(sets(d) for d in root.findall(f"{{{w}}}docDefaults")):
+            found.add("")
+        return found
+
+    # "hidden" straight under a style only keeps the style itself out of Word's lists.
+    return having(("vanish",), ("hidden",)), having(("rtl", "bidi", "bidiVisual"))
 
 
 def _word(data: bytes) -> dict:
@@ -283,9 +345,10 @@ def _word(data: bytes) -> dict:
     w, kind = _split(root)
     if kind != "document" or w not in FORMS:
         raise CannotRead(ODD)
-    styles = one("styles")
-    story = _Story(w, *(_hiding(styles, w) if styles is not None else (set(), False)))
-    if story.hides_all:
+    styles, settings = one("styles"), one("settings")
+    renews = settings is not None and any(x.get(f"{{{w}}}val") not in OFF for x in settings.iter(f"{{{w}}}updateFields"))
+    story = _Story(w, *(_styles(styles, w) if styles is not None else (set(), set())), renews)
+    if "" in story.hiding:
         story.saw.add("hidden")
     text = story.text(root)
     # Only the notes the text refers to: Word shows no other.
@@ -300,11 +363,12 @@ def _word(data: bytes) -> dict:
             if i not in found:
                 raise CannotRead("The file refers to a note it does not hold. " + PASTE)
             text += "\n" + story.text(found[i])
-    return {"text": text, "notes": [NOTES[k] for k in NOTES if k in story.saw] + ALWAYS, "doubts": [DOUBTS[k] for k in DOUBTS if k in story.saw]}
+    return {"text": text, "notes": [NOTES[k] for k in NOTES if k in story.saw] + ALWAYS, "doubts": [DOUBTS[k] for k in DOUBTS if k in story.saw],
+            "word_file": True}
 
 
 def read(data: bytes) -> dict:
-    """`{"text", "notes", "doubts"}`, or `{"error"}` in words for the reader."""
+    """`{"text", "notes", "doubts"}`, with "word_file" for a Word file, or `{"error"}` in words for the reader."""
     try:
         if data.startswith(b"PK\x03\x04"):
             return _word(data)

@@ -644,7 +644,11 @@ The certificate page (section 12) therefore compares the two word by word.
    gives this page, the answer is "This page cannot tell" and the reason:
    alternate content that differs, text in elements that are not Word's, text
    hidden by itself, by a style or in a field's code, a direction turned
-   round, boxes and fields Word fills again, and another document brought in.
+   round, boxes and fields Word fills again (every field but links, contents,
+   references and citations), a table row, a cell or a paragraph's end marked
+   as deleted, and another document brought in. No list of such tricks is
+   complete, so under a Word file that passes the page says that these are the
+   words the file holds, and how to compare the words Word shows.
 3. **What counts.** Words, digits and punctuation in their order, after
    Unicode normalisation form C. Line breaks, spacing, bullets, invisible
    characters, ligatures, and the forms of quotation marks and dashes do not

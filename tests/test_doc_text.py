@@ -89,6 +89,14 @@ def hidden_by(style: str, use: str) -> dict:
 
 
 FIELD = '<w:r><w:fldChar w:fldCharType="{}"/></w:r>'
+
+
+def field(code: str, result: str) -> str:
+    """A field, its code split over two runs as Word may split it."""
+    return p(FIELD.format("begin"), *(f"<w:r><w:instrText>{c}</w:instrText></w:r>" for c in (code[:2], code[2:])), FIELD.format("separate"),
+             result, FIELD.format("end"), " after")
+
+
 VANISH = "<w:rPr><w:vanish/></w:rPr>"
 UNSEEN = '<w:style w:type="character" w:styleId="A">' + VANISH + "</w:style>"
 CHILD = '<w:style w:type="character" w:styleId="B"><w:basedOn w:val="A"/></w:style>'
@@ -107,11 +115,28 @@ CHILD = '<w:style w:type="character" w:styleId="B"><w:basedOn w:val="A"/></w:sty
     (docx(p("unseen"), styles=UNSEEN.replace("w:type", 'w:default="1" w:type')), "hidden"),
     (docx(p("unseen"), styles=f"<w:docDefaults><w:rPrDefault>{VANISH}</w:rPrDefault></w:docDefaults>"), "hidden"),
     (docx("<w:tbl><w:tr><w:trPr><w:hidden/></w:trPr><w:tc>" + p("unseen") + "</w:tc></w:tr></w:tbl>"), "hidden"),
-    (docx(p(FIELD.format("begin"), "unseen", FIELD.format("separate"), "7", FIELD.format("end"))), "hidden"),
+    (docx(p(FIELD.format("begin"), "<w:r><w:instrText>REF x</w:instrText></w:r>", "unseen", FIELD.format("separate"), "7", FIELD.format("end"))), "hidden"),
     (docx(p('<w:bdo w:val="rtl"><w:r><w:t>12</w:t></w:r></w:bdo>')), "order"),
     (docx(p("<w:r><w:rPr><w:rtl/></w:rPr><w:t>10 20</w:t></w:r>")), "order"),
     (docx("<w:sdt><w:sdtPr><w:dataBinding/></w:sdtPr><w:sdtContent>" + p("10") + "</w:sdtContent></w:sdt>"), "bound"),
     (docx("<w:altChunk/>" + p("x")), "other"),
+    (docx(p('<mc:AlternateContent><mc:Choice Requires="zz"><w:r><w:t>unseen</w:t></w:r></mc:Choice></mc:AlternateContent>')), "either"),
+    (docx(p('<w:r><w:pict><q:x xmlns:q="urn:schemas-microsoft-com:office:none"><w:t>unseen</w:t></q:x></w:pict></w:r>')), "foreign"),
+    (docx(p('<q:x xmlns:q="http://schemas.microsoft.com/office/word/2099/none"><w:r><w:t>unseen</w:t></w:r></q:x>')), "foreign"),
+    (docx(p('<v:shape xmlns:v="urn:schemas-microsoft-com:vml"><w:r><w:t>outside a drawing</w:t></w:r></v:shape>')), "foreign"),
+    (docx(field("DATE \\@ \"'100 mg'\"", "10 mg")), "bound"),
+    (docx(field("PAGE", "7")), "bound"),
+    (docx(p('<w:fldSimple w:instr=" DATE ">' + "<w:r><w:t>10 mg</w:t></w:r></w:fldSimple>")), "bound"),
+    (docx(field("TOC", "Aims"), settings="<w:updateFields/>"), "bound"),
+    (docx(p("<w:pPr><w:bidi/></w:pPr>", "12 34")), "order"),
+    (docx(p('<w:pPr><w:pStyle w:val="A"/></w:pPr>', "12 34"), styles=UNSEEN.replace("w:vanish", "w:rtl")), "order"),
+    (docx(p("12 34"), styles='<w:style w:default="1" w:styleId="N"><w:pPr><w:bidi/></w:pPr></w:style>'), "order"),
+    (docx("<w:tbl><w:tblPr><w:bidiVisual/></w:tblPr><w:tr><w:tc>" + p("12") + "</w:tc></w:tr></w:tbl>"), "order"),
+    (docx("<w:tbl><w:tr><w:trPr><w:del/></w:trPr><w:tc>" + p("gone") + "</w:tc></w:tr></w:tbl>"), "removed"),
+    (docx("<w:tbl><w:tr><w:tc><w:tcPr><w:cellDel/></w:tcPr>" + p("gone") + "</w:tc></w:tr></w:tbl>"), "removed"),
+    (docx(p("<w:pPr><w:rPr><w:del/></w:rPr></w:pPr>", "10") + p("20")), "removed"),
+    (docx('<w:tbl><w:tblPr><w:tblStyle w:val="T"/></w:tblPr><w:tr><w:tc>' + p("unseen") + "</w:tc></w:tr></w:tbl>",
+          styles='<w:style w:styleId="T"><w:trPr><w:hidden/></w:trPr></w:style>'), "hidden"),
 ])
 def test_what_word_may_show_otherwise_is_a_doubt(data, doubt):
     got = doc_text.read(data)
@@ -124,9 +149,15 @@ def test_an_ordinary_file_raises_no_doubt():
     rtl = "<w:r><w:rPr><w:rtl/></w:rPr><w:t>\u05e9\u05dc\u05d5\u05dd</w:t></w:r>"
     was = '<w:r><w:rPr><w:rPrChange w:id="1"><w:rPr><w:vanish/></w:rPr></w:rPrChange></w:rPr><w:t>seen</w:t></w:r>'
     assert doc_text.read(docx(p("text ", rtl, was) + "<z:mark/>"))["doubts"] == []
-    page = p(FIELD.format("begin"), "<w:r><w:instrText>PAGE</w:instrText></w:r>", FIELD.format("separate"), "7", FIELD.format("end"), " after")
-    got = doc_text.read(docx(page))
-    assert got["doubts"] == [] and got["text"].split() == ["7", "after"] and doc_text.NOTES["fields"] in got["notes"]
+    got = doc_text.read(docx(field('HYPERLINK "https://example.org"', "here"), settings='<w:updateFields w:val="0"/>'))
+    assert got["doubts"] == [] and got["text"].split() == ["here", "after"] and doc_text.NOTES["fields"] in got["notes"]
+    listed = '<w:style w:styleId="L"><w:hidden/></w:style>'  # kept out of Word's list of styles, and hides nothing
+    assert doc_text.read(docx(p('<w:pPr><w:pStyle w:val="L"/></w:pPr>', "seen"), styles=listed))["doubts"] == []
+    hebrew = p("<w:pPr><w:bidi/></w:pPr>", "\u05e9\u05dc\u05d5\u05dd 12")
+    assert doc_text.read(docx(hebrew))["doubts"] == []
+    shape = ('<w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>' + p("boxed")
+             + "</w:txbxContent></v:textbox></v:shape></w:pict></w:r>")
+    assert doc_text.read(docx(p("a ", shape)))["doubts"] == []
 
 
 def test_footnotes_fields_and_formulas():

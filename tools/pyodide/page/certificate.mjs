@@ -256,7 +256,7 @@ await run("the application received, against the certified text: every changed w
   await page.setInputFiles("#document", map_case("exported.txt"));
   await check(page);
   let c = await compared(give("as sent.docx", docx(lines)));
-  want(c.outcome === "same" && !c.doubts.length && /The same words\./.test(c.text) && /no other words were found/.test(c.text), `the same text in a Word file: ${JSON.stringify(c)}`);
+  want(c.outcome === "same" && !c.doubts.length && /The same words\./.test(c.text) && /no other words were found/.test(c.text) && /These are the words the file holds\./.test(c.text), `the same text in a Word file: ${JSON.stringify(c)}`);
   want(/Whose key signed the certificate has not been checked/.test(c.text), `a comparison that does not say the key is unchecked: ${c.text}`);
   want(await page.locator("#comparison .outcome").count() === 0, "the comparison wears the verdict's frame");
   c = await compared(give("two texts.docx", docx(lines, `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="zz"/><mc:Fallback><w:p><w:r><w:t>not so</w:t></w:r></w:p></mc:Fallback></mc:AlternateContent>`)));
@@ -270,7 +270,7 @@ await run("the application received, against the certified text: every changed w
   want(c.wide <= 390, `the page is ${c.wide} pixels wide`);
   await page.fill("#received-text", text.replace(/ /g, "  "));
   c = await compared(() => page.click("#compare"));
-  want(c.outcome === "same", `the text pasted: ${JSON.stringify(c)}`);
+  want(c.outcome === "same" && !/the words the file holds/.test(c.text), `the text pasted: ${JSON.stringify(c)}`);
   c = await compared(give("printed.pdf", Buffer.from("%PDF-1.7")));
   want(/cannot read the words printed in a PDF/.test(c.error), `a PDF: ${JSON.stringify(c)}`);
   want((await page.evaluate(() => window.VERDICT.outcome)) === "valid", "the comparison changed the verdict");
