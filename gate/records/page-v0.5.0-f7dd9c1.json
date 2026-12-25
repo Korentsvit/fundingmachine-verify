@@ -6,5 +6,11 @@
     "holder": "verifier",
     "passed": true,
     "evidence": "https://github.com/Korentsvit/fundingmachine-verify/actions/runs/51834558972"
+  },
+  "key2": {
+    "holder": "release-gate",
+    "verdict": "no issue",
+    "commit": "f7dd9c1a775f3d13135778ef8bfbeba430780a24",
+    "report": "https://github.com/Korentsvit/fundingmachine-verify/pull/161#issuecomment-8074402663"
   }
 }
