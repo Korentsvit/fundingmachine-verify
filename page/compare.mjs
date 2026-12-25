@@ -18,21 +18,26 @@ const BULLET = /^[\u2022\u25e6\u25aa\u25ab\u2023\u25cf\u25cb\u25a0\u25a1\uf0b7]+
 const DASHED = /(?<=^|[\v\f])[^\S\n\r\u2028\u2029\v\f]*[-\u2010-\u2015](?=\s+\p{L})(?!(?:\s+\S+){0,2}\s+\S*\p{N})/gmu;
 // A word is a run without white space. Scripts written without spaces are taken character by character.
 const WORD = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}]+/gu;
+const PARTS = new RegExp(`\\r\\n|[\\n\\r\\u2028\\u2029\\v\\f]|${WORD.source}`, "gu"); // the ends of lines, and the words between them
 
 export const fold = (s) => [...s.normalize("NFC").replace(INVISIBLE, "")].map((c) => FOLDS.get(c) ?? c).join("");
 
-// The words of a text: what is shown, what is compared, and the line each stands on.
+// The words of a text: what is shown, what is compared, the line each stands on, and whether a list's dash was left
+// out before it.
 export function words(text) {
   const out = [];
-  let invisible = 0, turned = 0;
-  text.replace(DASHED, "").split(/\r\n|[\n\r\u2028\u2029\v\f]/).forEach((line, at) => {
-    for (const [raw] of line.matchAll(WORD)) {
-      invisible += (raw.match(INVISIBLE) || []).length;
-      turned += (raw.match(TURNS) || []).length;
-      const key = fold(raw);
-      if (key && !BULLET.test(key)) out.push({ raw: raw.replace(INVISIBLE, "").replace(TURNS, "[turns the text round]"), key, line: at });
-    }
-  });
+  const dashes = new Set([...text.matchAll(DASHED)].map((m) => m.index + m[0].length - 1));
+  let invisible = 0, turned = 0, line = 0, dashed = false;
+  for (const { 0: raw, index } of text.matchAll(PARTS)) {
+    if (/^\s/.test(raw)) { line += 1; continue; }
+    if (dashes.has(index)) { dashed = true; continue; }
+    invisible += (raw.match(INVISIBLE) || []).length;
+    turned += (raw.match(TURNS) || []).length;
+    const key = fold(raw);
+    if (!key || BULLET.test(key)) continue;
+    out.push({ raw: raw.replace(INVISIBLE, "").replace(TURNS, "[turns the text round]"), key, line, dashed });
+    dashed = false;
+  }
   return { list: out, invisible, turned };
 }
 
@@ -45,7 +50,7 @@ export function mendBreaks(list, known) {
     const a = list[i], b = list[i + 1];
     if (b && b.line === a.line + 1 && a.key.length > 1 && a.key.endsWith("-") && !known.has(a.key)) {
       const whole = [/\p{L}-$/u.test(a.key) && /^\p{L}/u.test(b.key) ? a.key.slice(0, -1) + b.key : null, a.key + b.key].find((k) => known.has(k));
-      if (whole) { out.push({ raw: whole, key: whole, line: b.line }); mended += 1; i += 1; continue; }
+      if (whole) { out.push({ raw: whole, key: whole, line: b.line, dashed: a.dashed }); mended += 1; i += 1; continue; }
     }
     out.push(a);
   }
@@ -234,14 +239,20 @@ export function compare(certified, received) {
       count[kind] += size(c);
     }
   }
-  // A sign that stands alone before a figure belongs to it: "- 5%" is not "5%", nor "- EUR 5" "EUR 5".
-  const digits = (s, r) => s.slice(...r).some((w, i) => /\p{N}/u.test(w) || (/^[-+\u00b1<>\u2264\u2265=~\u2248]+$/u.test(w) && s.slice(r[0] + i + 1, r[0] + i + 3).some((n) => /\p{N}/u.test(n))));
+  // A sign before a figure belongs to it: "- 5%" is not "5%", nor "- EUR 5" or "-EUR 5" "EUR 5".
+  const digits = (s, r) => s.slice(...r).some((w, i) => /\p{N}/u.test(w) || (/^[-+\u00b1<>\u2264\u2265=~\u2248]/u.test(w) && s.slice(r[0] + i + 1, r[0] + i + 3).some((n) => /\p{N}/u.test(n))));
   for (const d of differences) d.figures = d.kind !== "moved" && d.kind !== "outside" && (digits(a, d.a) || digits(b, d.b));
   differences.sort((p, q) => p.a[0] - q.a[0] || p.b[0] - q.b[0]);
+  // A dash left out before a word that the two texts share, but in one of them only: the words after it, for the reader.
+  const dashes = [];
+  for (const x of [...list.filter((l) => l.same), ...found]) for (let i = 0; i < size(x.a); i++) {
+    const [p, q] = [aw[x.a[0] + i], bw[x.b[0] + i]];
+    if (p.dashed !== q.dashed) dashes.push({ received: q.dashed, words: bw.slice(x.b[0] + i, x.b[0] + i + 5).map((w) => w.raw).join(" ") });
+  }
   const held = count.same + count.moved;
   const outcome = !a.length || !b.length ? "empty" : held < a.length * 0.2 ? "another"
     : count.missing || count.changed || count.inside || count.moved ? "differs" : count.outside ? "contains" : "same";
-  return { outcome, count, differences, certified: aw, received: bw, invisible: R.invisible, turned: R.turned, mended: B.mended };
+  return { outcome, count, differences, certified: aw, received: bw, invisible: R.invisible, turned: R.turned, mended: B.mended, dashes };
 }
 
 // A table as a CSV file a spreadsheet opens as text: no cell can start a formula.

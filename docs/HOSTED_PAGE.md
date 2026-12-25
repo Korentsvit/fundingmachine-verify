@@ -673,6 +673,8 @@ The certificate page (section 12) therefore compares the two word by word.
    characters, ligatures, and the forms of quotation marks and dashes do not
    count, nor does a dash that opens a line before a letter, as in a list,
    unless a figure stands in the next three words: there it can be a minus.
+   A dash left out that only one of the texts has is named under the verdict
+   with the words after it, because it can be a minus before an amount in words.
    Capital letters, accents, superscripts and look-alike letters of
    other alphabets do. A word broken at a line's end is joined only into a
    word the certified text has, and its hyphen dropped only between letters.
