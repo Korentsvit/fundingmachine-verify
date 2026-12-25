@@ -1,0 +1,16 @@
+{
+  "release": "page-v0.5.0-c61133c",
+  "path": "page",
+  "commit": "c61133c164ba9c4c42ef4170c7edbc8f8846d6ea",
+  "key1": {
+    "holder": "verifier",
+    "passed": true,
+    "evidence": "https://github.com/Korentsvit/fundingmachine-verify/actions/runs/51826797826"
+  },
+  "key2": {
+    "holder": "release-gate",
+    "verdict": "no issue",
+    "commit": "c61133c164ba9c4c42ef4170c7edbc8f8846d6ea",
+    "report": "https://github.com/Korentsvit/fundingmachine-verify/pull/158#issuecomment-8073165430"
+  }
+}
