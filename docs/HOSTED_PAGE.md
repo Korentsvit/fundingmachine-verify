@@ -458,9 +458,10 @@ v0.1.0's published wheel, which lacks `bitcoin_heights`.
 From 20 October 2026 `page/release.json` pinned v0.2.0 (commit c29b66d,
 wheel SHA-256 `c115240d...`), the first release the page can run. From
 31 October 2026 it pinned v0.3.1 (commit c5180a2, wheel SHA-256
-`af5aee77...`). Since 4 November 2026 it pins v0.4.0 (commit ff49ada,
-wheel SHA-256 `1c78ab93...`), the newest release, after its published files
-matched the ones its pre-release checks built. CI also builds the page with the pin, the wheel taken from the release's own
+`af5aee77...`), and from 4 November 2026 v0.4.0 (commit ff49ada, wheel
+SHA-256 `1c78ab93...`). Since 25 December 2026 it pins v0.5.0 (commit
+d063295, wheel SHA-256 `120ceb98...`), the newest release, after its
+published files matched the ones its pre-release checks built. CI also builds the page with the pin, the wheel taken from the release's own
 address, and runs the five cases on it. For a pinned page the first case
 also requires the page to name the release by its tag, address and commit,
 to find the pinned hash in the wheel it loaded, and to give the install
@@ -615,5 +616,6 @@ for (`tools/pyodide/page/live.mjs`), by hand after a deploy and once a day:
 the public example against the real explorers, the timeline against
 `anchors.json`, a certificate from the Certify page dropped in with its
 document and events (`verdicts/certificates/2026-12-25T0302Z`, where every
-check must pass), and every anchor of the mirror at the anchors page's own
+check must pass), a certificate PDF that carries its text and its authorship
+map (every part must be marked), and every anchor of the mirror at the anchors page's own
 commit with the Ledger's record compared.
