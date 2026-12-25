@@ -619,3 +619,57 @@ document and events (`verdicts/certificates/2026-12-25T0302Z`, where every
 check must pass), a certificate PDF that carries its text and its authorship
 map (every part must be marked), and every anchor of the mirror at the anchors page's own
 commit with the Ledger's record compared.
+
+## 13. The application received, against the certified text
+
+A certificate says which exact text it covers. It cannot say that the
+application on a funder's desk is that text: the application arrives as a Word
+file, a printed PDF or a web form, and never has the certified file's hash.
+The certificate page (section 12) therefore compares the two word by word.
+
+1. **When.** Only under a verdict that is not invalid, and only against a text
+   whose bytes the certificate covers (`certificate.file` passed). One case
+   more: the reader gave the application itself as the document, so the
+   verdict is invalid for that file alone, and the certificate's PDF carries
+   `application.txt` with the very hash the issuer signed. That text is then
+   compared, and the page says why the verdict is invalid.
+2. **What is read.** A `.docx` file's main text with its tables, text boxes,
+   footnotes and endnotes (`page/doc_text.py`, the standard library under
+   Pyodide); a plain text file; or pasted text, which is how a PDF is
+   compared. Tracked changes are read as accepted, and that is said. What
+   cannot be read says why, and nothing is guessed. An applicant gains from
+   "the same words", so the reader expects a file made to deceive it: names
+   count only in Word's own namespaces, and a file with two main texts or two
+   parts of one name is refused. Where Word can show other words than the file
+   gives this page, the answer is "This page cannot tell" and the reason:
+   alternate content that differs, text in elements that are not Word's, text
+   hidden by itself, by a style or in a field's code, a direction turned
+   round, boxes and fields Word fills again (every field but links, contents,
+   references and citations), a table row, a cell or a paragraph's end marked
+   as deleted, and another document brought in. No list of such tricks is
+   complete, so under a Word file that passes the page says that these are the
+   words the file holds, and how to compare the words Word shows.
+3. **What counts.** Words, digits and punctuation in their order, after
+   Unicode normalisation form C. Line breaks, spacing, bullets, invisible
+   characters, ligatures, and the forms of quotation marks and dashes do not
+   count. Capital letters, accents, superscripts and look-alike letters of
+   other alphabets do. A word broken at a line's end is joined only into a
+   word the certified text has, and its hyphen dropped only between letters.
+   A character that turns the order of the text round makes its word differ.
+4. **What is shown.** First, if so, that the certificate itself is not
+   confirmed. Then one of: the same words; the certified text whole, with
+   other words before, between or after it (a form's own questions); not the same text; another
+   document. Then every difference with its surroundings: changed, missing,
+   added within the text, or eight or more words moved. Those with a figure
+   come first. All of them can be saved as a CSV file in which no cell can
+   start a formula.
+5. **What it is not.** The comparison is the page's own work. It is not part
+   of the verdict or of `verdict.json`, it never changes either, and it
+   does not wear the verdict's colours.
+6. Nothing given here leaves the tab, and no request is made for it but for
+   the page's own `doc_text.py`.
+
+`tools/pyodide/page/compare_test.mjs` holds the comparison to its properties:
+over 1,500 random edits the words left as equal are equal, every word is
+counted once, and "the same" is said only of the same words. The browser run
+covers the rest under the page's policy, on a phone's width.

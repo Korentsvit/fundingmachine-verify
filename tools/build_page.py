@@ -208,6 +208,7 @@ PAGE_NEEDS = {"fmverify/api.py": ("verify", "verify_json", "bitcoin_heights"), "
 
 PAGES = ("index.html", "anchors.html")
 MODULE = "common.mjs"
+PARTS = ("compare.mjs", "doc_text.py")  # what one page alone uses
 # The certificate the page offers as its example: one of the two the Ledger's public submission index lists.
 EXAMPLE = {"source": "verdicts/certificates/2026-10-17T2110Z/certificate.pdf", "file": "example-certificate.pdf",
            "name": "certificate.pdf"}
@@ -255,7 +256,7 @@ def notice(site: Path, info: dict, licence_texts: list[dict]) -> str:
     lines += [f"{info['wheel']['file']}", f"  fm-verify {wheel['version']}, {origin} (commit {fm['commit']}).",
               f"  Licence: {wheel['licence']}; its licence file is inside the wheel ({', '.join(wheel['files'])}).",
               f"  Source: {SOURCE}", ""]
-    lines += ["index.html, anchors.html, common.mjs, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
+    lines += ["index.html, anchors.html, common.mjs, compare.mjs, doc_text.py, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
               f"  This repository's own files, Apache-2.0. Source: {SOURCE}", ""]
     t = {x["file"]: x for x in licence_texts}
     lines += [", ".join(PYODIDE_FILES), f"  Pyodide {PYODIDE['version']}. Licence: {t['LICENSE-pyodide.txt']['licence']}, "
@@ -313,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     site: Path = a.site
     site.mkdir(parents=True, exist_ok=True)
     pages = [(ROOT / "page" / name).read_text(encoding="utf-8") for name in PAGES]
-    for name in (*PAGES, MODULE):
+    for name in (*PAGES, MODULE, *PARTS):
         shutil.copyfile(ROOT / "page" / name, site / name)
     shutil.copyfile(ROOT / EXAMPLE["source"], site / EXAMPLE["file"])
     if (verdict := newest_verdict()) is None:

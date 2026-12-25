@@ -6,6 +6,7 @@
 //   node certificate.mjs SITE REPO [chrome executable]
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { crc32 } from "node:zlib";
 import { chromium } from "playwright-core";
 import { answerExplorers, headersOf, serve } from "./site.mjs";
 
@@ -143,7 +144,10 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
   const key = (did, more) => ({ contract: "ledger-keys/v0", statement: "s", key: { did, key_id: "0".repeat(64), until: null, ...more } });
   await ready(page);
   await page.setInputFiles("#certificate", map_case("certificate.json"));
+  await page.setInputFiles("#document", map_case("exported.txt"));
   want((await check(page)).v.outcome === "valid", "not valid");
+  await page.setInputFiles("#received", map_case("exported.txt"));
+  await page.waitForFunction(() => window.COMPARED, null, { timeout: 60000 });
   want(!asked.has(LEDGER), "the Ledger was asked before the reader pressed the button");
   const { validFrom, issuer: { id: did } } = JSON.parse(readFileSync(map_case("certificate.json"), "utf8"));
   const before = new Date(new Date(validFrom) - 60000).toISOString();
@@ -167,6 +171,11 @@ await run("is it the Ledger's key: asked only on the button, for this key alone,
     await page.waitForFunction(() => !document.getElementById("ask-key").disabled, null, { timeout: 30000 });
     const text = await page.textContent("#key-answer");
     want(text.includes(expected), `${what}: ${text}`);
+    // The comparison below the verdict opens with what the Ledger said about the key.
+    if (expected !== "Not checked.") {
+      const good = /^(active|retired)$/.test(what), lead = await page.evaluate(() => { const p = document.querySelector("#comparison .lead"); return p.hidden ? "" : p.textContent; });
+      want(good ? lead === "" : /The certificate itself is not confirmed/.test(lead), `${what}, and the comparison opens: ${lead}`);
+    }
     want(expected !== "Not checked." || text.includes("says nothing about the key"), `${what}: ${text}`);
   }
   want(seen.length === 12 && seen.every((u) => u === `https://${LEDGER}/api/keys?did=${encodeURIComponent(did)}`), `asked ${seen[0]}`);
@@ -215,6 +224,73 @@ await run("four files in one drop: each taken for what it is", async ({ page, wa
   want(two.v.outcome === "valid", `the PDF without its text, and the text: ${two.v.outcome || two.v.error}`);
   if (await page.locator("#drop-authorship").isVisible()) want(await page.locator("#result .words mark").count() > 1, "the PDF without its text, and the text: nothing is marked");
 });
+// A Word file as Word stores one, without its compression: enough of a zip for one part and what names it.
+function docx(paragraphs, more = "") {
+  const x = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const parts = [["_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+    ["word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs.map((t) => `<w:p><w:r><w:t xml:space="preserve">${x(t)}</w:t></w:r></w:p>`).join("")}${more}</w:body></w:document>`]];
+  const front = [], list = [];
+  let at = 0;
+  for (const [name, text] of parts) {
+    const n = Buffer.from(name), d = Buffer.from(text), h = Buffer.alloc(30), c = Buffer.alloc(46);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc32(d), 14); h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc32(d), 16); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42);
+    front.push(h, n, d); list.push(c, n); at += 30 + n.length + d.length;
+  }
+  const end = Buffer.alloc(22), dir = Buffer.concat(list);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(parts.length, 8); end.writeUInt16LE(parts.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...front, dir, end]);
+}
+await run("the application received, against the certified text: every changed word, in this tab alone", async ({ page, want, asked }) => {
+  const text = readFileSync(map_case("exported.txt"), "utf8"), lines = text.split("\n");
+  const compared = async (act) => {
+    if (act) { await page.evaluate(() => { window.COMPARED = undefined; }); await act(); }
+    await page.waitForFunction(() => window.COMPARED, null, { timeout: 60000 });
+    return page.evaluate(() => ({ ...window.COMPARED, text: document.getElementById("comparison").innerText, wide: document.documentElement.scrollWidth }));
+  };
+  const give = (name, bytes) => () => page.setInputFiles("#received", file(name, bytes));
+  await ready(page);
+  await page.setInputFiles("#certificate", map_case("certificate.json"));
+  await check(page);
+  want(await page.locator("#received").count() === 0 && await page.locator("#no-text").count() === 1, "no certified text was given, and the page does not ask for it");
+  await page.setInputFiles("#document", map_case("exported.txt"));
+  await check(page);
+  let c = await compared(give("as sent.docx", docx(lines)));
+  want(c.outcome === "same" && !c.doubts.length && /The same words\./.test(c.text) && /no other words were found/.test(c.text) && /These are the words the file holds\./.test(c.text), `the same text in a Word file: ${JSON.stringify(c)}`);
+  want(/Whose key signed the certificate has not been checked/.test(c.text), `a comparison that does not say the key is unchecked: ${c.text}`);
+  want(await page.locator("#comparison .outcome").count() === 0, "the comparison wears the verdict's frame");
+  c = await compared(give("two texts.docx", docx(lines, `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="zz"/><mc:Fallback><w:p><w:r><w:t>not so</w:t></w:r></w:p></mc:Fallback></mc:AlternateContent>`)));
+  want(c.doubts.length === 1 && /This page cannot tell\./.test(c.text) && !/The same words\./.test(c.text), `a file Word may show otherwise: ${JSON.stringify(c)}`);
+  c = await compared(give("form.docx", docx(["1. Describe your project", ...lines, "Signature"])));
+  want(c.outcome === "contains" && c.count.outside === 5, `the text in a form: ${JSON.stringify(c)}`);
+  const word = text.match(/[a-z]{5,}/)[0];
+  c = await compared(give("altered.docx", docx(text.replace(word, "9999 <b>x</b>").split("\n"))));
+  want(c.outcome === "differs" && c.text.includes(word) && c.text.includes("9999 <b>x</b>") && c.text.includes("has a figure"), `one word changed: ${JSON.stringify(c)}`);
+  want(await page.locator("#comparison td b b").count() === 0, "a word in the file became markup");
+  want(c.wide <= 390, `the page is ${c.wide} pixels wide`);
+  await page.fill("#received-text", text.replace(/ /g, "  "));
+  c = await compared(() => page.click("#compare"));
+  want(c.outcome === "same" && !/the words the file holds/.test(c.text), `the text pasted: ${JSON.stringify(c)}`);
+  c = await compared(give("printed.pdf", Buffer.from("%PDF-1.7")));
+  want(/cannot read the words printed in a PDF/.test(c.error), `a PDF: ${JSON.stringify(c)}`);
+  want((await page.evaluate(() => window.VERDICT.outcome)) === "valid", "the comparison changed the verdict");
+  // The certificate's PDF and the application itself as a Word file: the verdict is about bytes, the comparison about words.
+  await page.click("#clear");
+  await page.setInputFiles("#certificate", fixture("certificate", "authorship-map-in-pdf", "certificate.pdf"));
+  await page.setInputFiles("#document", file("as sent.docx", docx(lines)));
+  const r = await check(page);
+  want(r.v.outcome === "invalid", `another file than the certified one: ${r.v.outcome || r.v.error}`);
+  c = await compared();
+  want(c.outcome === "same" && /not confirmed for this file/.test(c.text) && r.text.includes("the comparison below shows how the two differ"), `the PDF's own text against the Word file: ${JSON.stringify(c)}`);
+  // A document that does not fit an altered certificate is never compared.
+  await page.click("#clear");
+  await page.setInputFiles("#certificate", fixture("certificate", "authorship-map-altered", "certificate.json"));
+  await page.setInputFiles("#authorship", fixture("certificate", "authorship-map-altered", "authorship.json"));
+  await page.setInputFiles("#document", map_case("exported.txt"));
+  await check(page);
+  want(await page.locator("#received").count() === 0, "an invalid certificate, and its text is offered as certified");
+  want(asked.size === 0, `asked ${[...asked]}`);
+}, { viewport: { width: 390, height: 844 } });
 await run("a file that is no certificate: invalid or could not check, never valid", async ({ page, want }) => {
   await ready(page);
   await page.setInputFiles("#certificate", file("letter.pdf", Buffer.from("%PDF-1.4 a letter")));
