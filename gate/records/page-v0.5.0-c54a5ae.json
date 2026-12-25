@@ -1,0 +1,10 @@
+{
+  "release": "page-v0.5.0-c54a5ae",
+  "path": "page",
+  "commit": "c54a5ae4824b16d5a4f5d3533b263d6a9eebcde9",
+  "key1": {
+    "holder": "verifier",
+    "passed": true,
+    "evidence": "https://github.com/Korentsvit/fundingmachine-verify/actions/runs/51821929691"
+  }
+}
