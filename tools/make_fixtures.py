@@ -988,6 +988,15 @@ def build_certificates(writer, prefix: str = "", headers_name: str = "certificat
     case("tools-omitted", issue(variant(tools=[])),
          {"description": "The issuer signed a certificate naming no tool, where the chain records one", "outcome": "invalid",
           "failing": ["certificate.chain_statements"]}, events_doc=chain_events)
+    # The issuer's own key signed these, the file presented is the one the certificate names, and the event hash, the root and the
+    # authorship map are unchanged: only the sign event's payload.exported shows that another file was signed.
+    swapped = exported.replace(b"exported", b"swapped for another")
+    case("another-file-than-signed", issue(variant(document__exported_sha256=sha256(swapped).hex(), document__byte_length=len(swapped))),
+         {"description": "The certificate names another file than the one the chain's sign event records, and that other file is presented",
+          "outcome": "invalid", "failing": ["certificate.chain_statements"]}, file_bytes=swapped, events_doc=chain_events)
+    case("another-media-type-than-signed", issue(variant(document__media_type="application/pdf")),
+         {"description": "The certificate gives the file another media type than the chain's sign event records", "outcome": "invalid",
+          "failing": ["certificate.chain_statements"]}, events_doc=chain_events)
     other_chain = chain_fixtures.Writer("fm-verify other chain")
     other_chain.open("s1", ("st-1", "approach", None))
     other_chain.insert("s1", "st-1", 0, "A different document.")
