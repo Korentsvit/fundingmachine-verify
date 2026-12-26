@@ -1,0 +1,41 @@
+VALID: did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV signed this record of how document 11f8770b-95b8-49d9-85e7-89bf759a79c4 (exported SHA-256 7a9481451ea41112ed4c4235e38e262bbfebdeafb6a5e093ab87d63d1c1c79ec) was written in this environment, signed at event 3 (5e1e61fa3970ffee45a91e8b7de96496809e51bf3892944eadfc0e25f01433de) on 2026-12-26T15:43:55.878Z. The sign event is not yet in a signed hourly root, and nothing anchors it: its time is the issuer's and the capture client's claim. No exported file was presented. The event chain up to the sign event follows the event contract and gives the certificate's authorship map.
+Subject: certificate urn:uuid:20bf9bf1-5aed-4d5d-a64e-b8cd26d42085 for document 11f8770b-95b8-49d9-85e7-89bf759a79c4
+
+Checks:
+  [pass] certificate.contract: contract ledger-certificate/v0.2
+  [pass] certificate.proof: signed by did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV (eddsa-jcs-2022), created 2026-12-26T15:43:56.373Z
+  [pass] certificate.scope_statement: the scope statement is present word for word
+      - as the certificate states it: This record shows how this document was written in this environment; it does not detect AI, certify originality, or prove what the author consulted elsewhere.
+  [pass] certificate.authorship_arithmetic: the authorship counts add up and every percentage follows from its counts (docs/AUTHORSHIP_MAP.md rounding)
+  [pass] certificate.signature_statement: the certificate states the meaning of its own signature and that it is not a qualified electronic signature, word for word
+      - signature_meaning: the signer confirms this record existed at this time.
+      - eidas_statement: This certificate is integrity evidence, not a qualified electronic signature under eIDAS.
+  [pass] certificate.meaning: the signature's stated meaning is authorship; no printed name is bound
+  [not_checked] certificate.file (optional): no exported file was presented
+      - the verdict is about the certificate, not about any file you hold
+  [not_checked] certificate.root_record (optional): step 4, the root record's signature, did not run: the certificate carries no hourly root yet
+      - ledger_root is null: the certificate was issued before its hour's root was signed
+  [not_checked] certificate.inclusion (optional): step 5, the sign event's inclusion, did not run: the certificate carries no hourly root yet
+      - ledger_root is null: the certificate was issued before its hour's root was signed
+  [not_checked] certificate.anchor (optional): step 6, the anchor, did not run: the certificate carries no hourly root yet
+      - ledger_root is null: the certificate was issued before its hour's root was signed
+  [pass] certificate.chain: the 3 events up to the sign event follow the event contract, and end in the certificate's sign event
+      - head 5e1e61fa3970ffee45a91e8b7de96496809e51bf3892944eadfc0e25f01433de
+      - first b8f8155e153ef2e13238de92cfde1f8f29804844046305539b7fbd8e8e28c8a9
+  [pass] certificate.authorship_map: the authorship map recomputed from the chain hashes to the certificate's map_sha256, and its figures are the certificate's
+  [pass] certificate.chain_statements: the certificate's document, sign event, sessions, tools and evidence are what the chain records
+  [pass] certificate.signing: a passkey signed this very sign event, and its signature verifies
+      - the signer used a passkey, a PIN, fingerprint or the like that unlocked the passkey
+      - the passkey's signature covers the document's place in the chain, the exported file's hash, the meaning and the signer's id
+      - the browser gave the web address 'https://live-check.example'; it is reported and not judged
+      - it does not show which person holds the passkey: the company answers for having given it to the right one
+
+Relied on:
+  - did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV is the tenant's signing key: the certificate names it, nothing outside it vouches for it
+
+Does not establish:
+  - that the document was written by any particular person, or that it was not written with AI assistance elsewhere
+  - that the document's content is true, original, or what its author read elsewhere
+  - anything about writing outside this environment: the record shows how the document was written in it
+
+fm-verify 0.7.0, checked at 2026-12-26T15:46:44Z

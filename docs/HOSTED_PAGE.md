@@ -674,7 +674,8 @@ map (every part must be marked), a certificate the Ledger issued across a key
 change (`verdicts/certificates/2026-12-25T2227Z`, where the Ledger must know
 both keys), a test certificate changed after an earlier signature (each change
 listed with its reason),
-one signed with a passkey, three certificates in one drop, and every anchor of the mirror at the anchors page's own
+one signed with a passkey and one
+whose events hold a withheld id, both from the live Ledger, three certificates in one drop, and every anchor of the mirror at the anchors page's own
 commit with the Ledger's record compared.
 
 ## 13. The application received, against the certified text
