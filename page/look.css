@@ -92,7 +92,7 @@ iframe{width:100%;height:32rem;border:1px solid var(--line);border-radius:7px;ba
 @keyframes drawn{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .ring.first .thread{stroke-dasharray:1;animation:drawn 1.5s ease-out both}
 .ruler{border-block:1px solid var(--line);background:#fff;padding:16px max(var(--gutter),calc((100% - 1540px)/2));display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,3vw,56px);align-items:center}
-#fig-note{columns:2;column-gap:clamp(24px,4vw,64px)}#fig-note h2{column-span:all}#fig-note p{max-width:none;break-inside:avoid}
+#fig-note{columns:2;column-gap:clamp(24px,4vw,64px)}#fig-note h2{column-span:all}#fig-note h2{margin-bottom:14px}#fig-note p{max-width:none;break-inside:avoid;margin:0 0 1em}
 @media (max-width:900px){#fig-note{columns:1}}
 .clock{display:flex;align-items:center;gap:14px}
 .clock strong{display:block;font-size:28px;line-height:1.1;font-weight:540;letter-spacing:-.045em;white-space:nowrap;min-width:5.1em}
