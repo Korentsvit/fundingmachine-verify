@@ -776,7 +776,8 @@ A funder closes a call with hundreds of applications. This page checks up to
    answers and their words are those of section 15. A line that names no file
    here, could mean two, gives a file a second address or holds no address is
    named and not asked. Each address is asked for once from each service, and
-   a service that fails three times in a row is left alone. "Not listed" is no
+   a service that fails three times in a row is left alone. A folder written
+   in a line has to agree with the one the page shows, whole names only. "Not listed" is no
    reason for a look. Two companies given for certificates of one key are.
 7. No file, file name or hash leaves the tab. The explorers learn the block
    heights, the Ledger, once asked, the keys, and the two DNS services, once

@@ -55,7 +55,7 @@ for (const [what, body, status, expected] of [
 }
 // A funder's own list against the files in the table.
 const FILES = ["acme.pdf", "in/bolt.pdf", "in/twin.pdf", "out/twin.pdf", "a, b.json", "acme.json"];
-for (const [what, text, expected, wrong] of [
+for (const [what, text, expected, wrong, files = FILES] of [
   ["from a spreadsheet, in any order", "in/bolt.pdf\tbolt.example\r\nacme.pdf\thttps://www.acme.example/", { 0: "acme.example", 1: "bolt.example" }, []],
   ["without the folder or the ending, in any case", "BOLT\tbolt.example", { 1: "bolt.example" }, []],
   ["commas, quotes and a comma in the name", '"a, b.json","ab.example"\nacme.pdf;acme.example', { 0: "acme.example", 4: "ab.example" }, []],
@@ -65,9 +65,16 @@ for (const [what, text, expected, wrong] of [
   ["a file that is not there", "other.pdf\tother.example", {}, [/^1 names no certificate/]],
   ["two addresses for one file", "acme.pdf\tacme.example\nacme.pdf\tevil.example\nacme.pdf\tacme.example", {}, [/^2 gives a file a second address/, /^3 gives a file a second address/]],
   ["the same line twice", "acme.pdf\tacme.example\nacme.pdf\twww.acme.example", { 0: "acme.example" }, []],
-  ["no address", "acme.pdf\tAcme Limited\nacme.pdf acme.example", {}, [/^1 type one web address/, /^2 has no comma or tab/]],
-  ["an address made to look like another", "acme.pdf\tacme.com@evil.example", {}, [/^1 /]]]) {
-  const got = readList(text, FILES), said = got.wrong.map((w) => `${w.line} ${w.why}`);
+  ["no address", "acme.pdf\tAcme Limited\nacme.pdf acme.example", {}, [/^1 type one web address/, /^2 .*has no comma or tab/]],
+  ["an address made to look like another", "acme.pdf\tacme.com@evil.example", {}, [/^1 /]],
+  ["another applicant's folder", "company-a/certificate.pdf\ta.example", {}, [/^1 names no certificate/], ["company-b/certificate.pdf"]],
+  ["a folder the table does not show", "a/certificate.pdf\ta.example", {}, [/^1 names no certificate/], ["certificate.pdf"]],
+  ["the end of a path, whole folders only", "b/certificate.pdf\tb.example\nompany-b/certificate.pdf\tx.example", { 0: "b.example" }, [/^2 names no certificate/], ["call/b/certificate.pdf", "call/company-b/certificate.pdf"]],
+  ["a longer path, from Windows", "C:\\Calls\\2026\\b\\certificate.pdf\tb.example", { 1: "b.example" }, [], ["2026/a/certificate.pdf", "2026/b/certificate.pdf"]],
+  ["a comma in a name without an address", "Smith, John.pdf\nSmith, John", {}, [], ["Smith.pdf", "Smith, John.pdf"]],
+  ["the same, and that file is not here", "Smith, John.pdf", {}, [/^1 ends with a file's name/], ["Smith.pdf"]],
+  ["empty columns at the end", "acme.pdf\tacme.example\t\t \nin/bolt.pdf,bolt.example,,", { 0: "acme.example", 1: "bolt.example" }, []]]) {
+  const got = readList(text, files), said = got.wrong.map((w) => `${w.line} ${w.why}`);
   want(JSON.stringify(Object.fromEntries([...got.found].sort((p, q) => p[0] - q[0]))) === JSON.stringify(expected), `${what}: ${JSON.stringify([...got.found])}`);
   want(said.length === wrong.length && wrong.every((re, i) => re.test(said[i])), `${what}: ${said.join(" | ")}`);
 }

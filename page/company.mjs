@@ -76,19 +76,28 @@ export function answerFor(domain, found) {
 // A funder's own list, pasted from a spreadsheet: one line for each certificate, its file name and the company's address.
 // `names` are the files as the page shows them. A line that could mean two files is given back, never guessed.
 const bare = (name) => name.trim().replace(/^"([^]*)"$/, "$1").replaceAll('""', '"').trim().toLowerCase();
-const short = (name) => name.split("/").at(-1).replace(/\.(pdf|json)$/, "");
+const parts = (name) => name.replaceAll("\\", "/").replace(/\.(pdf|json)$/, "").split("/").filter((x) => x && x !== ".");
+// The files a name can mean: the one of that very name, or those whose path it ends, whole folders only. A folder that the
+// table does not show is no match, because the file could be another applicant's.
+function meant(name, all) {
+  const exact = all.filter((n) => n.full === name), p = parts(name);
+  if (exact.length) return exact;
+  return !p.length ? [] : all.filter((n) => {
+    const [short, long] = p.length <= n.parts.length ? [p, n.parts] : [n.parts, p];
+    return (p.length === 1 || n.parts.length > 1) && short.every((x, i) => x === long[long.length - short.length + i]);
+  });
+}
 export function readList(text, names) {
   const found = new Map(), wrong = [];
-  const all = names.map((n, at) => ({ at, full: bare(n), last: short(bare(n)) }));
-  for (const [i, line] of String(text).split(/\r\n|\r|\n/).entries()) {
+  const all = names.map((n, at) => ({ at, full: bare(n), parts: parts(bare(n)) }));
+  for (const [i, raw] of String(text).split(/\r\n|\r|\n/).entries()) {
+    const line = raw.replace(/[\s;,]+$/, ""), say = (why) => wrong.push({ line: i + 1, why }); // empty columns at the end say nothing
+    if (!line.trim() || meant(bare(line), all).length) continue; // a file without an address yet, whatever its name holds
     const cut = line.includes("\t") ? line.lastIndexOf("\t") : Math.max(line.lastIndexOf(";"), line.lastIndexOf(","));
-    const name = bare(cut < 0 ? line : line.slice(0, cut)), typed = cut < 0 ? "" : line.slice(cut + 1).trim().replace(/^"(.*)"$/, "$1").trim();
-    if (!name && !typed) continue;
-    if (cut < 0 && all.some((n) => n.full === name || n.last === short(name))) continue; // a file without an address yet
-    if (cut >= 0 && !typed) continue;
-    const say = (why) => wrong.push({ line: i + 1, why });
-    if (cut < 0) { say("has no comma or tab between the file and the address"); continue; }
-    const exact = all.filter((n) => n.full === name), hits = exact.length ? exact : all.filter((n) => n.last === short(name));
+    if (cut < 0) { say("names no certificate in this table, or has no comma or tab between the file and the address"); continue; }
+    const name = bare(line.slice(0, cut)), typed = line.slice(cut + 1).trim().replace(/^"(.*)"$/, "$1").trim();
+    if (/\.(pdf|json|sig)$/i.test(typed)) { say("ends with a file's name and not a web address"); continue; }
+    const hits = meant(name, all);
     if (!hits.length) { say("names no certificate in this table"); continue; }
     if (hits.length > 1) { say("could mean several files of the same name. Write the name as the table shows it, or check one of them alone"); continue; }
     let domain;
