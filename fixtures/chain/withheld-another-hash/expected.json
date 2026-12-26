@@ -1,0 +1,10 @@
+{
+ "description": "A withheld event given with a hash that its session's key did not sign",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 1,
+ "code": "bad_signature",
+ "failing": [
+  "chain.rules"
+ ]
+}

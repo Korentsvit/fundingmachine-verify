@@ -1,0 +1,10 @@
+{
+ "description": "An event said to be withheld that still names the actor: the hash given stands for nothing",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 1,
+ "code": "schema",
+ "failing": [
+  "chain.rules"
+ ]
+}

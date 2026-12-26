@@ -538,10 +538,9 @@ def _check_chain(subj: dict, events: list) -> list[Check]:
         return [Check("certificate.chain", Status.NOT_CHECKED, "no events up to the sign event were given, so step 7 could not run",
                       reasons=[result.message or result.code])]
     if not result.ok and result.unknown_contract:
-        return [Check("certificate.chain", Status.NOT_CHECKED,
-                      f"the event at seq {result.seq} names a contract version this verifier does not read, so step 7 could not run",
+        return [Check("certificate.chain", Status.NOT_CHECKED, f"{result.unread}, so step 7 could not run",
                       reasons=[result.message or result.code])]
-    if not result.ok:
+    if not result.ok and not result.unread:
         return [Check("certificate.chain", Status.FAIL, f"the event chain breaks the event contract at seq {result.seq}: {result.code}",
                       reasons=[result.message or result.code])]
     st = result.state
@@ -554,6 +553,9 @@ def _check_chain(subj: dict, events: list) -> list[Check]:
         problems.append("the chain's first event hash differs from the certificate's")
     if problems:
         return [Check("certificate.chain", Status.FAIL, "the events given are not the chain the certificate covers", reasons=problems)]
+    if result.unread:  # what is shown of a withheld event is not tied to its hash, so nothing further rests on it
+        return [Check("certificate.chain", Status.NOT_CHECKED,
+                      f"the {seq} events link up and end in the certificate's sign event, but could not be checked in full", reasons=[result.unread])]
     checks = [Check("certificate.chain", Status.PASS,
                     f"the {seq} events up to the sign event follow the event contract, and end in the certificate's sign event",
                     reasons=[f"head {result.head}", f"first {st.hashes[0]}"])]
@@ -642,12 +644,40 @@ def _check_chain(subj: dict, events: list) -> list[Check]:
                             "events follow the ones this certificate covers" if broken else
                             f"this is signature {len(earlier) + 1} of {len(earlier) + 1 + len(after)} in the events given", reasons=reasons,
                             data={"signature": len(earlier) + 1, "signatures": None if broken else len(earlier) + 1 + len(after)}))
+    if sign["type"] == "sign" and "authn" in sign["payload"]:
+        checks.append(_signing(sign))
     if subj.get("contract") == CONTRACT and "meaning" in sign["payload"]:
         checks.append(Check("certificate.meaning", Status.INFO,
                             f"the sign event records the meaning {sign['payload']['meaning']}, which this v0 certificate does not state",
                             reasons=["a v0 certificate claims no meaning; since 19 October 2026 the ledger certifies a sign event "
                                      "that carries one under ledger-certificate/v0.1"]))
     return checks
+
+
+SAID = {"identification_code": "the identification code of their account", "password": "a password", "one_time_code": "a code valid once",
+        "passkey": "a passkey", "user_verification": "a PIN, fingerprint or the like that unlocked the passkey", "biometric": "a biometric method"}
+
+
+def _signing(sign: dict) -> Check:
+    """What the signer executed to sign (ledger-event/v0.3). The chain rules have already checked it."""
+    from . import signing_authn
+
+    a = sign["payload"]["authn"]
+    if a is None:
+        return Check("certificate.signing", Status.INFO, "the record does not say how the signer signed in to sign",
+                     data={"components": [], "passkey": False, "origin": None})
+    used = [SAID[c] for c in a["components"]]
+    data = {"components": a["components"], "passkey": a["evidence"] is not None, "origin": None}
+    if a["evidence"] is None:
+        return Check("certificate.signing", Status.INFO, f"the program the signer used reports how they signed: {', '.join(used)}", data=data,
+                     reasons=["this is that program's word: the event holds nothing that lets anyone else check it"])
+    origin = (signing_authn.client_data(a["evidence"]) or {}).get("origin")
+    data["origin"] = origin if isinstance(origin, str) else None
+    return Check("certificate.signing", Status.PASS, "a passkey signed this very sign event, and its signature verifies", data=data,
+                 reasons=[f"the signer used {', '.join(used)}",
+                          "the passkey's signature covers the document's place in the chain, the exported file's hash, the meaning and the signer's id",
+                          *([f"the browser gave the web address {data['origin'][:200]!r}; it is reported and not judged"] if data["origin"] else []),
+                          "it does not show which person holds the passkey: the company answers for having given it to the right one"])
 
 
 def _check_anchor(anchor: dict, record: dict, checks: list[Check], header_sources, network, roots, extra_certs, crls,

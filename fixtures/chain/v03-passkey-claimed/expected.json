@@ -1,0 +1,10 @@
+{
+ "description": "A passkey named among the components, without its signature",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 7,
+ "code": "signing_evidence_invalid",
+ "failing": [
+  "chain.rules"
+ ]
+}

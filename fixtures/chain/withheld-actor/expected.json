@@ -1,0 +1,7 @@
+{
+ "description": "The ledger withholds who acted in two events and gives their hashes: the chain links up, but could not be checked in full",
+ "outcome": "indeterminate",
+ "since": "0.7.0",
+ "index": 1,
+ "code": "withheld"
+}

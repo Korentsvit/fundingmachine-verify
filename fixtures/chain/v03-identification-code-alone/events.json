@@ -1,0 +1,327 @@
+{
+ "contract": "ledger-event/v0.1",
+ "events": [
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "2fc15bce-a8e6-4f68-b11b-6799184df044",
+   "type": "session.open",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "fc9ee9cd-5786-4d5a-8fbf-290b1b2b0191",
+   "seq": 1,
+   "ts": "2026-10-16T08:00:01.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a1208289351e739379ac451677e7fc0599949991c2de730bebf47d446447652e",
+   "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+   "capture_fidelity": "live",
+   "payload": {
+    "client": {
+     "name": "fm-verify-fixture-writer",
+     "version": "0.1.0"
+    },
+    "client_key": {
+     "alg": "ed25519",
+     "public_key": "xSSgOKkqC-eazFZAkOzQ9EqzqGGtwlNh9Qes_R_b0KI"
+    },
+    "genesis": {
+     "statement_id": "st-1",
+     "section_id": "approach",
+     "section_ref": "call:example/approach",
+     "key_commitment": "eb3d4a3b5f27ba748822332e2be60c391d06eac377a7a0075a211ef1f80068b7"
+    }
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "9b30e0908621884336a5e4aa27055ea41e49efceab272e036251d5af3c169e27",
+    "sig": "kOH72ujYHK1nepXgvzWa_cj5etXcC8WOZejHwvyQxO88dRmkidhNaQvU1p0lcG5EzeU9dulFGlFBg5l2RjHbCw"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "f9a0c2a7-0c52-487c-a137-2dcd3a8ce5b6",
+   "type": "edit.insert",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "fc9ee9cd-5786-4d5a-8fbf-290b1b2b0191",
+   "seq": 2,
+   "ts": "2026-10-16T08:00:02.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": {
+    "statement_id": "st-1",
+    "start": 0,
+    "end": 0
+   },
+   "content_hash": "2fe24873eff7639b9a7927d5d05b5a2536bd2e2b62b8ff85c82a354f9436c4f8",
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "02923fcd5982351d22632a00f907cbfb42f859deebdf2b34570db49a2fab010f",
+   "capture_fidelity": "live",
+   "payload": {
+    "length": 43
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "9b30e0908621884336a5e4aa27055ea41e49efceab272e036251d5af3c169e27",
+    "sig": "2x-nHrVanIIAhS90en2hlw9GRu36f_DW-I3iuS8pV2vjqqvW2RSo_MTH3YrsYV2RFsLkmMmgabKssFdA6a6CAQ"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "1e0d14a4-70d9-4735-8725-631fd20885c3",
+   "type": "sign",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "fc9ee9cd-5786-4d5a-8fbf-290b1b2b0191",
+   "seq": 3,
+   "ts": "2026-10-16T08:00:03.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "7eaf66c6c25b8c12c04739f4e2bba62f5d5eb3ef771b5cc09a6fbb13a96525ca",
+   "capture_fidelity": "live",
+   "payload": {
+    "exported": {
+     "sha256": "81a94fb9eb7e9558aa8e7087993bae32f8e42d3f2f8cfe6e6995647618a80ca4",
+     "media_type": "text/plain",
+     "byte_length": 66
+    },
+    "declaration_hash": "724f6883498d86a4690d1900db6e18b9d3954d2a72d9e915861969536164902e",
+    "meaning": "authorship",
+    "authn": {
+     "components": [
+      "identification_code",
+      "password"
+     ],
+     "provider_event_hash": null,
+     "evidence": null
+    }
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "9b30e0908621884336a5e4aa27055ea41e49efceab272e036251d5af3c169e27",
+    "sig": "xr51KoY7lngCF9SJ1kJwLbzOZFcF2ELtmmQfoYJ2C5PYooTmeHza_4k7bhiOdxLTr4Z5YQM32Sb1Ghf6hMH4AQ"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "143b703d-2e8e-4782-a2f5-da665dafd38d",
+   "type": "sign",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "fc9ee9cd-5786-4d5a-8fbf-290b1b2b0191",
+   "seq": 4,
+   "ts": "2026-10-16T08:00:04.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "34dc79a8a4beca180a7040f54612bb6d3113f5647ee7310750eb64a5743ac82f",
+   "capture_fidelity": "live",
+   "payload": {
+    "exported": {
+     "sha256": "81a94fb9eb7e9558aa8e7087993bae32f8e42d3f2f8cfe6e6995647618a80ca4",
+     "media_type": "text/plain",
+     "byte_length": 66
+    },
+    "declaration_hash": "724f6883498d86a4690d1900db6e18b9d3954d2a72d9e915861969536164902e",
+    "meaning": "responsibility",
+    "authn": {
+     "components": [
+      "identification_code"
+     ],
+     "provider_event_hash": null,
+     "evidence": null
+    }
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "9b30e0908621884336a5e4aa27055ea41e49efceab272e036251d5af3c169e27",
+    "sig": "6IZtHu5jMhAS1s1mfX3eO2NsNcIQuk_WHQ1s9WQIq6BL6JU9VC75ETyxUD5XgeNZtIJiQuCnUqnE72r9d0IwCQ"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "79e99524-bc1b-46b1-964b-d83f2a38d284",
+   "type": "session.close",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "fc9ee9cd-5786-4d5a-8fbf-290b1b2b0191",
+   "seq": 5,
+   "ts": "2026-10-16T08:00:05.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "8a555903a3740256df5d093452d2b7930d5c6aaf26808fafaa9a5392bd2e1833",
+   "capture_fidelity": "live",
+   "payload": {
+    "reason": "user"
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "9b30e0908621884336a5e4aa27055ea41e49efceab272e036251d5af3c169e27",
+    "sig": "sn_GwGUVzi6yZZQzAC5lWP2h9iKVp8mQ15HcgpNU9OwyKoOTd996DgaQQhANchubrERSFJeo3hVmpWgZFKsUBg"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "b74358ac-d7a0-4d72-9050-a400bc7fb680",
+   "type": "session.open",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "6522521a-0085-460d-82ac-f0a94ee98015",
+   "seq": 6,
+   "ts": "2026-10-16T08:00:06.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "b05727248aeb6625f32af00179898c849d510d784df329042a9885e95b9db3fb",
+   "capture_fidelity": "live",
+   "payload": {
+    "client": {
+     "name": "fm-verify-fixture-writer",
+     "version": "0.1.0"
+    },
+    "client_key": {
+     "alg": "ed25519",
+     "public_key": "36yFqhuE-PuLz_Db-dkPb5jaNBlmUFkpGN3Ah5KpCAw"
+    }
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "d473a333184e5b2e3c5b2bfc20672036b2227c57b0d3ccb9ccc2f60a06f2f34f",
+    "sig": "nZVdBdDbLVDFNxMKb3ATMn1Z7WtWaWzfhGNohaAME3eLdfh5BvyzlQ5eFf1p8PhJPZkAGPoC8ZjF2nTkVI_kDA"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "0185a07c-88ec-4b19-bba9-cde5e8719bcb",
+   "type": "sign",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "6522521a-0085-460d-82ac-f0a94ee98015",
+   "seq": 7,
+   "ts": "2026-10-16T08:00:07.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "386add22b7c579d5f1e8ac00284fc9872c8ff8c9f7ee2d86dec8ab5ce634b37e",
+   "capture_fidelity": "live",
+   "payload": {
+    "exported": {
+     "sha256": "81a94fb9eb7e9558aa8e7087993bae32f8e42d3f2f8cfe6e6995647618a80ca4",
+     "media_type": "text/plain",
+     "byte_length": 66
+    },
+    "declaration_hash": "724f6883498d86a4690d1900db6e18b9d3954d2a72d9e915861969536164902e",
+    "meaning": "review",
+    "authn": null
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "d473a333184e5b2e3c5b2bfc20672036b2227c57b0d3ccb9ccc2f60a06f2f34f",
+    "sig": "RxravDBnDlZ31SWHFzFf2C5DtcTVdSLzAzR9ekUgf5wityYVXsjUhke8ceu-2TP-0QQZe5q3BoEUw7MLRr1aBg"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "47c4b85b-f514-49ad-b3f3-3ec915fcbb12",
+   "type": "sign",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "6522521a-0085-460d-82ac-f0a94ee98015",
+   "seq": 8,
+   "ts": "2026-10-16T08:00:08.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "5316c542a73a5a5c10df730459dc89a360065c2a3b0119d2f42d9182465144d6",
+   "capture_fidelity": "live",
+   "payload": {
+    "exported": {
+     "sha256": "81a94fb9eb7e9558aa8e7087993bae32f8e42d3f2f8cfe6e6995647618a80ca4",
+     "media_type": "text/plain",
+     "byte_length": 66
+    },
+    "declaration_hash": "724f6883498d86a4690d1900db6e18b9d3954d2a72d9e915861969536164902e",
+    "meaning": "approval",
+    "authn": {
+     "components": [
+      "passkey",
+      "user_verification"
+     ],
+     "provider_event_hash": null,
+     "evidence": {
+      "kind": "webauthn",
+      "credential_id": "sWA7I4juSLZEtuu6yHG_OZtwv9P5P5bwf_2knydkHro",
+      "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdK-Z5txthwd5-GdtLO2HKArXCFU_rlcQaBg_PKzk3Xap-IB_Cw0ru3a73ljK8K0jcWQMJ2dMokKnPcOptNZ7Xw",
+      "authenticator_data": "eC7m2nmT4bhoBaMyLkFBWVTHZAJ1pMAW2FHPzRIXgfcFAAAAAA",
+      "client_data": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiN0MtLTdONm55OWl3U25xTEpSMjNza0EyZVB5S0lITWR6d3BvQzhBN19vdyIsIm9yaWdpbiI6Imh0dHBzOi8vc2lnbi5jb21wYW55LmV4YW1wbGUiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "signature": "MEQCIH0U_8_OKDOQ_3GJfUXrqn7Gw6w8VkFYPTaPM0iYM-neAiBZL7bCxkoMpu8riJWMAyC9IacfxO-Qj_ZHDakd2x0GCA"
+     }
+    }
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "d473a333184e5b2e3c5b2bfc20672036b2227c57b0d3ccb9ccc2f60a06f2f34f",
+    "sig": "t7vswM9au8iAuKaXrwVIT3IO1xrF_zXMSJz6sSWhjr4_JeUrd3AHUlWn_apndEC2-bmkMDGLe6f4tEBN3TReDw"
+   }
+  },
+  {
+   "contract": "ledger-event/v0.3",
+   "event_id": "ebdde286-c815-4ecf-83f3-672db01454d1",
+   "type": "session.close",
+   "doc_id": "385cf54f-2f8a-4867-a649-7097b879cd52",
+   "tenant_id": "fixture",
+   "session_id": "6522521a-0085-460d-82ac-f0a94ee98015",
+   "seq": 9,
+   "ts": "2026-10-16T08:00:09.000Z",
+   "actor": {
+    "kind": "human",
+    "id": "person:0f1x"
+   },
+   "range": null,
+   "content_hash": null,
+   "doc_hash": "a2b62770151c68f006ed80e0145107d2b247b62eeab853c53311739b654344a0",
+   "prev_hash": "034f432db740aaaef3ade66f8ccf1a68b7f649ca0b5eb6db0ba4914b08c4f84a",
+   "capture_fidelity": "live",
+   "payload": {
+    "reason": "user"
+   },
+   "client_sig": {
+    "alg": "ed25519",
+    "key_id": "d473a333184e5b2e3c5b2bfc20672036b2227c57b0d3ccb9ccc2f60a06f2f34f",
+    "sig": "VtWoVGsiHPhHOyZFJk_BAIPWlOrgsZw16afpjuiLhsbKxaMKoaDI4pPkJEgCPKxOGr_3MGEF2vr6QMXUgtKwDQ"
+   }
+  }
+ ]
+}

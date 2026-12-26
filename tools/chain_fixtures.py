@@ -19,13 +19,14 @@ import re
 import sys
 from pathlib import Path
 
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from fmverify import jcs  # noqa: E402
+from fmverify import jcs, signing_authn  # noqa: E402
 from fmverify.ledger_events import REASONED  # noqa: E402
 
 
@@ -206,7 +207,7 @@ class Writer:
     DECLARATION = "I declare this is how the document was written."
 
     def sign(self, session: str, exported: bytes, media_type: str = "text/plain", meaning: str | None = None,
-             signer_name: str | None = None) -> dict:
+             signer_name: str | None = None, authn: dict | None = None, unrecorded: bool = False) -> dict:
         payload = {"exported": {"sha256": hashlib.sha256(exported).hexdigest(), "media_type": media_type, "byte_length": len(exported)},
                    "declaration_hash": self.keyed(self.DECLARATION)}
         if meaning is not None:
@@ -214,6 +215,8 @@ class Writer:
         if signer_name is not None:
             payload["signer_name_hash"] = self.keyed(signer_name)
             self.signer_name = signer_name
+        if authn is not None or unrecorded:  # v0.3: null when nothing was recorded
+            payload["authn"] = authn
         ev = self.emit(session, "sign", self.person, None, None, payload)
         self.extra[ev["seq"]] = {"quote_text": self.DECLARATION}
         return ev
@@ -336,6 +339,57 @@ def v02_chain() -> Writer:
     w.sign("s2", EXPORTED, meaning="authorship")
     w.close("s2")
     return w
+
+
+def seed_passkey(seed: str) -> ec.EllipticCurvePrivateKey:
+    return ec.derive_private_key(int.from_bytes(hashlib.sha256(seed.encode()).digest(), "big"), ec.SECP256R1())
+
+
+PASSKEY = seed_passkey("fm-verify fixture passkey")
+
+
+def reported(*components: str) -> dict:
+    return {"components": list(components), "provider_event_hash": None, "evidence": None}
+
+
+def with_passkey(ev: dict, key: Ed25519PrivateKey, verified: bool = True, flags: int | None = None, kind: str = "webauthn.get",
+                 of: dict | None = None, site: str = "company.example", signer: ec.EllipticCurvePrivateKey = PASSKEY) -> dict:
+    """The sign event with a passkey's signature over it, as a browser and an authenticator make one; ``of`` signs another event."""
+    components = ["passkey", "user_verification"] if verified else ["passkey"]
+    ev = {**ev, "payload": {**ev["payload"], "authn": reported(*components)}}
+    client = json.dumps({"type": kind, "challenge": b64url(signing_authn.challenge(of or ev)), "origin": "https://sign.company.example",
+                         "crossOrigin": False}, separators=(",", ":")).encode()
+    data = hashlib.sha256(site.encode()).digest() + bytes([flags if flags is not None else 0x05 if verified else 0x01]) + bytes(4)
+    sig = signer.sign(data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256(), deterministic_signing=True))
+    public = PASSKEY.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    ev["payload"]["authn"]["evidence"] = {"kind": "webauthn", "credential_id": b64url(hashlib.sha256(b"fm-verify fixture credential").digest()),
+                                          "public_key": b64url(public), "authenticator_data": b64url(data), "client_data": b64url(client),
+                                          "signature": b64url(sig)}
+    return sign_event(ev, key)
+
+
+def v03_chain() -> Writer:
+    """Signed three times under v0.3: with two components, again in the session with one, and in a new session with nothing recorded and then with a passkey."""
+    w = Writer("fm-verify chain v0.3")
+    w.contract = "ledger-event/v0.3"
+    w.open("s1", ("st-1", "approach", "call:example/approach"))
+    w.insert("s1", "st-1", 0, "We will measure the effect on twelve sites.")
+    w.sign("s1", EXPORTED, meaning="authorship", authn=reported("identification_code", "password"))
+    w.sign("s1", EXPORTED, meaning="responsibility", authn=reported("password"))
+    w.close("s1")
+    w.open("s2")
+    w.sign("s2", EXPORTED, meaning="review", unrecorded=True)
+    ev = w.sign("s2", EXPORTED, meaning="approval", authn=reported("passkey", "user_verification"))
+    w.events[-1] = with_passkey(ev, w.sessions["s2"][1])
+    w.close("s2")
+    return w
+
+
+def withhold(ev: dict) -> dict:
+    """An event as the ledger serves it once a person's id is withheld: the actor's, or in a tool's event that of whoever accepted it."""
+    if ev["actor"]["kind"] == "tool":
+        return {**ev, "payload": {**ev["payload"], "accepted_by": "withheld:1"}, "withheld": {"members": ["payload.accepted_by"], "event_hash": event_hash(ev)}}
+    return {**ev, "actor": {**ev["actor"], "id": "withheld:1"}, "withheld": {"members": ["actor.id"], "event_hash": event_hash(ev)}}
 
 
 def resign(ev: dict, key: Ed25519PrivateKey) -> dict:
@@ -538,6 +592,60 @@ def build(fix: Path) -> Writer:
     next(s for s in told["steps"] if "change_note" in s)["change_note"] = "The funder asked for it."
     v01_disclosure("disclosure-v02-another-explanation", told, {"description": "The journal explains a change differently from what the event's hash covers",
                                                                 "outcome": "invalid", "since": "0.6.0", "failing": ["disclosure.replay"]}, v2)
+
+    # ledger-event/v0.3, read since 0.7.0: what the signer executed to sign.
+    v3 = v03_chain()
+    v3_keys = {sid: key for sid, key in v3.sessions.values()}
+    v3_key = v3.sessions["s2"][1]
+    signs = [i for i, e in enumerate(v3.events) if e["type"] == "sign"]
+    first, second, _, pk = signs
+    v01_case("v03-signing-valid", v3, {"description": ("Signed under v0.3 with an identification code and a password, again in the same session with the "
+                                                       "password, and in a new session with nothing recorded and then with a passkey that signed the event itself"),
+                                       "outcome": "valid", "since": "0.7.0", "head": event_hash(v3.events[-1]), "events": len(v3.events)})
+
+    def v03_bad(name: str, i: int, code: str, what: str, authn: dict | None = None, ev: dict | None = None, fields: dict | None = None) -> None:
+        if ev is None:
+            p = {k: v for k, v in v3.events[i]["payload"].items() if k != "authn"}
+            fields = {"payload": {**p, "authn": authn} if authn else p, **(fields or {})}
+        else:
+            fields = {"payload": ev["payload"]}
+        v01_case(name, v3, {"description": what, "outcome": "invalid", "since": "0.7.0", "index": i, "code": code},
+                 evs=_changed(v3.events, v3_keys, i, fields))
+
+    v03_bad("v03-authn-missing", first, "schema", "A v0.3 signature that does not say what the signer executed")
+    v03_bad("v03-authn-under-v0.2", first, "schema", "A v0.2 signature that says what the signer executed, which only v0.3 defines",
+            reported("identification_code", "password"), fields={"contract": "ledger-event/v0.2"})
+    v03_bad("v03-first-with-one-component", first, "signing_components_missing", "A person's first signature in a session, with a password alone", reported("password"))
+    v03_bad("v03-identification-code-alone", second, "signing_components_missing", "A later signature with the identification code alone, which others know",
+            reported("identification_code"))
+    v03_bad("v03-new-session-one-component", pk, "signing_components_missing", "The first recorded signature of a new session with one component: the one before it recorded nothing, which counts for nothing", reported("password"))
+    v03_bad("v03-passkey-claimed", pk, "signing_evidence_invalid", "A passkey named among the components, without its signature", reported("identification_code", "passkey"))
+    theirs = seed_passkey("another fixture passkey")
+    other = {**v3.events[pk], "payload": {**v3.events[pk]["payload"], "exported": {**v3.events[pk]["payload"]["exported"], "sha256": "ab" * 32}}}
+    for name, code, what, more in (
+            ("v03-passkey-not-verified-alone", "signing_components_missing", "A first signature with a passkey that did not verify the person: one component", {"verified": False}),
+            ("v03-passkey-signed-another-file", "signing_evidence_invalid", "The passkey signed the event with another exported file", {"of": other}),
+            ("v03-passkey-another-key", "signing_evidence_invalid", "The signature is of another key than the passkey the event names", {"signer": theirs}),
+            ("v03-passkey-nobody-present", "signing_evidence_invalid", "The authenticator did not test that a person was present", {"flags": 0x04}),
+            ("v03-passkey-verification-claimed", "signing_evidence_invalid", "The event says the person was verified, and the authenticator does not", {"flags": 0x01}),
+            ("v03-passkey-of-another-site", "signing_evidence_invalid", "The passkey belongs to another site than the one the browser names", {"site": "other.example"}),
+            ("v03-passkey-registration", "signing_evidence_invalid", "The passkey's answer is from its registration, not from a sign-in", {"kind": "webauthn.create"})):
+        v03_bad(name, pk, code, what, ev=with_passkey(v3.events[pk], v3_key, **more))
+    # Served with an actor's id withheld: neither passed nor called altered, unless something else is wrong.
+    kept = [withhold(e) if i in (1, pk) else e for i, e in enumerate(v3.events)]
+    v01_case("withheld-actor", v3, {"description": "The ledger withholds who acted in two events and gives their hashes: the chain links up, but could not be checked in full",
+                                    "outcome": "indeterminate", "since": "0.7.0", "index": 1, "code": "withheld"}, evs=kept)
+    tool = at["tool.edit"]
+    v01_case("withheld-accepted-by", v2, {"description": "The ledger withholds who accepted a tool's text, in a chain of v0.1 and v0.2", "outcome": "indeterminate",
+                                          "since": "0.7.0", "index": tool, "code": "withheld"}, evs=[withhold(e) if i == tool else e for i, e in enumerate(v2.events)])
+    wrong = copy.deepcopy(kept)
+    wrong[1]["withheld"]["event_hash"] = "ab" * 32
+    v01_case("withheld-another-hash", v3, {"description": "A withheld event given with a hash that its session's key did not sign", "outcome": "invalid", "since": "0.7.0",
+                                           "index": 1, "code": "bad_signature"}, evs=wrong)
+    bare = copy.deepcopy(kept)
+    bare[1]["actor"]["id"] = v3.person["id"]
+    v01_case("withheld-without-mark", v3, {"description": "An event said to be withheld that still names the actor: the hash given stands for nothing", "outcome": "invalid",
+                                           "since": "0.7.0", "index": 1, "code": "schema"}, evs=bare)
     return w
 
 

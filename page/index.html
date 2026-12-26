@@ -455,6 +455,18 @@ function changed(verdict, x) {
   out.push(el("p", { class: "note", text: "The record keeps the reason that was given and does not judge whether it is true or sufficient. It holds no words, so it cannot show what a change said. The times are those of the writing environment." }));
   return out;
 }
+// What the signer did to sign (contract ledger-event/v0.3). A passkey signs the event itself, so its signature is checked
+// here. Anything else is what the program the signer used reports, and the page says whose word it is.
+function signing(verdict) {
+  const c = verdict.checks.find((x) => x.id === "certificate.signing");
+  if (!c || verdict.outcome === "invalid") return [];
+  const [word, text] = c.data.passkey && c.status === "pass"
+    ? ["A passkey signed it.", `The passkey's own signature covers this document's place in the record, the exported file and what the signer declared, and it holds.${c.data.components.includes("user_verification") ? " The device says that it checked a PIN, a fingerprint or the like first." : " The device does not say that it checked who was using it."}`]
+    : !c.data.components.length ? ["Not recorded.", "The record does not say how the signer signed in to sign."]
+    : ["The writing program reports how it was signed.", `${c.summary.charAt(0).toUpperCase()}${c.summary.slice(1)}. Nothing in the record lets anyone else check this.`];
+  return [el("h2", { id: "signing", text: "How it was signed" }), el("p", {}, el("strong", { text: `${word} ` }), el("span", { text })),
+    ...(c.data.passkey ? [el("p", { class: "note", text: `It does not show which person holds the passkey. The company answers for having given it to the right one.${c.data.origin ? ` The browser gave ${c.data.origin.slice(0, 200)} as the website where it was used, which this page reports and does not judge.` : ""}` })] : [])];
+}
 // Anyone can make a key, and the issuer's name in a certificate is only what its signer wrote there.
 function whoseKey(first, issuer) {
   return el("p", { class: "whose" }, el("strong", { text: "Whose key is it? " }), el("span", { text: `${first} Anyone can make a key and sign a certificate `
@@ -681,7 +693,7 @@ async function render(verdict, x) {
   if (x.cert.scope) out.append(el("p", { text: `The certificate's own statement of its scope: "${x.cert.scope}"` }));
   if (x.apart) out.append(el("p", { class: "note", text: `${x.apart.name} is not, byte for byte, the file the certificate covers, so the verdict is invalid for it. This PDF also carries the certified text itself, and the comparison below shows how the two differ in words.` }));
   out.append(...marked(verdict, x.document, x.cert.issuer));
-  out.append(...changed(verdict, x));
+  out.append(...changed(verdict, x), ...signing(verdict));
   if (x.covered) out.append(...comparison(x.py, x.covered, x.apart, verdict.outcome));
   else if (x.cert.covers && verdict.outcome !== "invalid") out.append(el("p", { class: "note", id: "no-text", text: "To compare an application you received with the certified text, also give the text file the certificate covers, as the document above. Some certificate PDFs carry it." }));
   out.append(el("h2", { text: "Link by link" }), list);

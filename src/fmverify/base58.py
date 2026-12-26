@@ -44,6 +44,10 @@ def b64url_decode(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
+def b64url_encode(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
 def did_key_ed25519(did: str) -> bytes:
     """The raw 32-byte Ed25519 public key in a did:key."""
     if not did.startswith("did:key:"):

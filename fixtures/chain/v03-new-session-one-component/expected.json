@@ -1,0 +1,10 @@
+{
+ "description": "The first recorded signature of a new session with one component: the one before it recorded nothing, which counts for nothing",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 7,
+ "code": "signing_components_missing",
+ "failing": [
+  "chain.rules"
+ ]
+}

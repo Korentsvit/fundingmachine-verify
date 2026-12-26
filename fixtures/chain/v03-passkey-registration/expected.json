@@ -1,0 +1,10 @@
+{
+ "description": "The passkey's answer is from its registration, not from a sign-in",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 7,
+ "code": "signing_evidence_invalid",
+ "failing": [
+  "chain.rules"
+ ]
+}
