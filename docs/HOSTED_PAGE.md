@@ -794,7 +794,9 @@ already know: its web address.
    `/#list-your-key` explains it.
 2. **What a company gives up.** One key signs all its certificates. Once the
    key is listed, anyone who holds one of them, an older one too, can tie it to
-   the company. The page says so before the company adds it.
+   the company. The record is public and can be read without a certificate, and
+   taking it away does not undo what others have seen. The page says so before
+   the company adds it.
 3. **The address is the reader's.** The reader types it. The page never
    suggests one from the certificate, a file or the hand-over, and says not to
    copy it from the application: a forger would name their own. A web address
@@ -812,13 +814,18 @@ already know: its web address.
    | --- | --- |
    | Yes | both services show this key, and the Ledger's answers about the key (section 12.2) raise no doubt |
    | Take care | both show it, and the Ledger did not make it, records a leak, or raises another doubt |
-   | Not this key | the address lists keys, and not this one |
+   | Not this key | the address lists keys, and not this one: forgotten, taken away after a leak, or not its own |
    | Not listed | it lists none, which says nothing for or against the certificate |
    | Not settled | only one of the two shows it |
    | Not checked | one of the two, or the Ledger, gave no full answer |
 
 6. **What a yes means.** Whoever controls the domain today says that the key is
-   its own. It is not proof of who that is in law, nor of who wrote the text.
+   its own. The key confirms nothing back: anyone who holds a certificate of
+   another company could list that company's key at their own address, and get
+   a yes for it. The answer says so. It is also not proof of who controls the
+   domain in law, nor of who wrote the text. A later version could close the
+   gap: the holder of the key signs the domain's name, and the record carries
+   that signature.
    The answer stands beside the verdict and never changes it.
 
 `tools/pyodide/page/company_test.mjs` holds the rules, `certificate.mjs` runs

@@ -9,12 +9,12 @@ const { RESOLVERS, domainOf, keysIn, listedAt, recordFor, txtAt } = await import
 let failed = 0;
 const want = (ok, text) => { if (!ok) { failed += 1; console.log(`FAIL ${text}`); } };
 
-for (const [typed, host] of [["company.com", "company.com"], [" https://www.Company.com/about?x=1 ", "company.com"], ["jane@company.co.uk", "company.co.uk"],
+for (const [typed, host] of [["company.com", "company.com"], [" https://www.Company.com/about?x=1 ", "company.com"], ["jane@company.co.uk", "company.co.uk"], ["jane.doe@company.com", "company.com"],
   ["mail.company.com", "mail.company.com"], ["company.com.", "company.com"], ["bücher.example", "xn--bcher-kva.example"], ["www.com", "www.com"], ["http://company.com:8080", "company.com"]]) {
   const got = (() => { try { return domainOf(typed); } catch (e) { return `refused: ${e.message}`; } })();
   want(got === host, `${typed} is read as ${got}`);
 }
-for (const typed of ["", "company", "two words.com", "127.0.0.1", "[::1]", "https://company.com@other.example", "a@b@company.com", "_x.company.com", "-a.com", "javascript:alert(1)", `${"a".repeat(64)}.com`, `${"a.".repeat(120)}com`]) {
+for (const typed of ["", "company", "two words.com", "127.0.0.1", "[::1]", "https://company.com@other.example", "a@b@company.com", "company.com@evil.example", "company.com#@evil.example", "company.com?@evil.example", "company.com\\@evil.example", "_x.company.com", "-a.com", "javascript:alert(1)", `${"a".repeat(64)}.com`, `${"a.".repeat(120)}com`]) {
   let got = null;
   try { got = domainOf(typed); } catch { /* refused, as it must be */ }
   want(got === null, `${typed.slice(0, 40)} is taken as ${got}`);

@@ -14,8 +14,9 @@ export const recordFor = (did) => `ledger-key=${did}`;
 // because any other part can belong to somebody else.
 export function domainOf(typed) {
   let s = String(typed).trim();
-  if (/^[^\s/@:]+@[^\s/@]+$/.test(s)) s = s.slice(s.indexOf("@") + 1);
-  if (!s || /\s/.test(s)) throw new Error("type one web address, such as company.com");
+  // "company.com@other.example" is an address at other.example made to look like company.com, so it is refused.
+  if (/^[^\s/@:?#\\]+@[^\s/@]+$/.test(s) && !/\.(com|org|net|edu|gov|eu)@/i.test(s)) s = s.slice(s.indexOf("@") + 1);
+  if (!s || /\s|[#?\\]@/.test(s)) throw new Error("type one web address, such as company.com");
   let host;
   try {
     const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`);

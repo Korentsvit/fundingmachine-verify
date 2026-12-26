@@ -357,12 +357,12 @@ await run("the company the reader knows: whether it lists this key at its own ad
   };
   want(/^Not asked\./.test(await ask("the company", {})) && ![...asked].some((h) => /dns/.test(h)), "words that are no address are asked about");
   for (const [what, d, l, expected] of [
-    ["listed, and the Ledger's", { both: [did] }, {}, /^Yes\. company\.com lists this key, and the Ledger made it/],
+    ["listed, and the Ledger's", { both: [did] }, {}, /^Yes\. company\.com lists this key, and the Ledger made it.*The key itself does not confirm this: an address could list another company's key\./],
     ["listed beside an earlier key", { both: [other, did] }, {}, /^Yes\./],
     ["listed, and leaked", { both: [did] }, { status: "compromised", compromised_at: "2026-11-01T00:00:00.000Z" }, /^Take care\. .*the key leaked/],
     ["listed, and not the Ledger's", { both: [did] }, { unknown: true }, /^Take care\. .*did not make this key/],
     ["listed, and the Ledger out of reach", { both: [did] }, "down", /^Not checked\. .*whether the key has leaked/],
-    ["another key", { both: [other] }, {}, /^Not this key\. company\.com lists 1 key/],
+    ["another key", { both: [other] }, {}, /^Not this key\. company\.com lists 1 key.*taken it away because the key leaked/],
     ["no record", {}, {}, /^Not listed\. .*nothing for or against/],
     ["the two differ", { "dns.google": [did], "cloudflare-dns.com": null, both: null }, {}, /^(Not settled\. dns\.google shows)/],
     ["one out of reach", { "dns.google": [did], "cloudflare-dns.com": "down" }, {}, /^Not checked\. .*nothing about the certificate/]]) {

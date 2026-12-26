@@ -95,6 +95,10 @@ def test_a_companys_address_is_only_ever_the_one_the_reader_typed():
     assert re.findall(r"listedAt\((.*?)\)", script) == ["domain, did"]
     question = script.split("function companyQuestion(", 1)[1].split("\nfunction ", 1)[0]
     assert question.index('addEventListener("submit"') < question.index("domainOf(") < question.index("listedAt(")
+    # A record is the address's claim. The key confirms nothing back, so no word may say more than that.
+    assert "The key itself does not confirm this: an address could list another company's key." in question
+    assert script.count("see that you claim") == 1 and "comes from you" not in PAGES["index.html"]
+    assert "taking it away does not undo" in PAGES["index.html"]
     assert "input.value =" not in script and not re.search(r'id: "company"[^}]*value:', script)
 
 
