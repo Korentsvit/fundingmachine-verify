@@ -1,0 +1,57 @@
+// What a company's own DNS records say of a certificate's key (page/company.mjs, docs/HOSTED_PAGE.md section 15), one rule
+// at a time and without a browser:
+//
+//   node company_test.mjs REPO
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const { RESOLVERS, domainOf, keysIn, listedAt, recordFor, txtAt } = await import(pathToFileURL(join(resolve(process.argv[2]), "page", "company.mjs")).href);
+let failed = 0;
+const want = (ok, text) => { if (!ok) { failed += 1; console.log(`FAIL ${text}`); } };
+
+for (const [typed, host] of [["company.com", "company.com"], [" https://www.Company.com/about?x=1 ", "company.com"], ["jane@company.co.uk", "company.co.uk"],
+  ["mail.company.com", "mail.company.com"], ["company.com.", "company.com"], ["bücher.example", "xn--bcher-kva.example"], ["www.com", "www.com"], ["http://company.com:8080", "company.com"]]) {
+  const got = (() => { try { return domainOf(typed); } catch (e) { return `refused: ${e.message}`; } })();
+  want(got === host, `${typed} is read as ${got}`);
+}
+for (const typed of ["", "company", "two words.com", "127.0.0.1", "[::1]", "https://company.com@other.example", "a@b@company.com", "_x.company.com", "-a.com", "javascript:alert(1)", `${"a".repeat(64)}.com`, `${"a.".repeat(120)}com`]) {
+  let got = null;
+  try { got = domainOf(typed); } catch { /* refused, as it must be */ }
+  want(got === null, `${typed.slice(0, 40)} is taken as ${got}`);
+}
+
+const A = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH", B = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
+want(keysIn([recordFor(A), "v=spf1 -all", ` ${recordFor(B)} `, recordFor(A)]).keys.join() === `${A},${B}`, "two keys among other records");
+for (const bad of [`ledger-key=${A}x`, "ledger-key=", `ledger-key=did:key:z6Mk${"0".repeat(44)}`, `ledger-key=${A} ${B}`, `ledger-key: ${A}`, A]) want(!keysIn([bad]).keys.length, `${bad} is taken as a key`);
+
+const zone = (first, second = first) => async (name, [host]) => {
+  want(name === "_provenance-ledger.company.com", `asked for ${name}`);
+  const list = host === RESOLVERS[0][0] ? first : second;
+  if (list instanceof Error) throw list;
+  return list;
+};
+for (const [what, ask, outcome] of [["both show it", zone([recordFor(A)]), "listed"], ["it stands beside an earlier key", zone([recordFor(B), recordFor(A)]), "listed"],
+  ["only another key", zone([recordFor(B)]), "other"], ["nothing", zone([]), "none"], ["only a record that cannot be read", zone(["ledger-key=soon"]), "none"],
+  ["one resolver shows it", zone([recordFor(A)], []), "disagree"], ["one resolver fails, the other shows it", zone([recordFor(A)], new Error("down")), "unasked"],
+  ["one resolver fails, the other shows nothing", zone(new Error("down"), []), "unasked"]]) {
+  const got = await listedAt("company.com", A, ask);
+  want(got.outcome === outcome, `${what}: ${JSON.stringify(got)}`);
+}
+
+const reply = (body, status = 200) => { globalThis.fetch = async () => new Response(typeof body === "string" ? body : JSON.stringify(body), { status }); };
+const records = async () => { try { return JSON.stringify(await txtAt("_provenance-ledger.company.com", RESOLVERS[0])); } catch (e) { return `error: ${e.message}`; } };
+const txt = (data, type = 16) => ({ name: "x", type, TTL: 60, data });
+for (const [what, body, status, expected] of [
+  ["quoted, and split in two", { Status: 0, Answer: [txt('"ledger-key=did:" "key:z6"')] }, 200, /^\["ledger-key=did:key:z6"\]$/],
+  ["without quotes", { Status: 0, Answer: [txt("ledger-key=x")] }, 200, /^\["ledger-key=x"\]$/],
+  ["reached through another name", { Status: 0, Answer: [txt("elsewhere.example.", 5), txt('"a"')] }, 200, /^\["a"\]$/],
+  ["no such name", { Status: 3 }, 200, /^\[\]$/], ["no record of this type", { Status: 0 }, 200, /^\[\]$/],
+  ["the company's servers fail", { Status: 2 }, 200, /^error: dns.google gave no full answer \(DNS status 2\)$/],
+  ["cut short", { Status: 0, TC: true, Answer: [] }, 200, /^error/], ["refused", "no", 429, /^error: dns.google gave no full answer \(HTTP 429\)$/],
+  ["another shape", { Status: 0, Answer: "x" }, 200, /^error/], ["null", "null", 200, /^error/], ["not JSON", "<html>", 200, /^error/]]) {
+  reply(body, status);
+  const got = await records();
+  want(expected.test(got), `${what}: ${got}`);
+}
+console.log(failed ? `${failed} failed` : "ok   a company's own record of its key, rule by rule");
+process.exit(failed ? 1 : 0);

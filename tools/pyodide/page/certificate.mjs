@@ -330,6 +330,52 @@ async function checkMany(page, files) {
 }
 const cert_of = (name) => readFileSync(fixture("certificate", name, "certificate.json"));
 // A source that is not to be had is a check not made, never a failed one, and it hides neither what holds nor what fails.
+await run("the company the reader knows: whether it lists this key at its own address, and what the Ledger adds", async ({ page, context, want, asked }) => {
+  const at = (name) => join(repo, "tools", "pyodide", "page", "changed", name), did = JSON.parse(readFileSync(at("certificate.json"), "utf8")).issuer.id;
+  const names = new Set(), cors = { "access-control-allow-origin": "*" }, other = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH";
+  let dns = {}, ledger = {};
+  for (const host of ["dns.google", "cloudflare-dns.com"]) await context.route(`https://${host}/**`, (route) => {
+    const u = new URL(route.request().url());
+    names.add(u.searchParams.get("name"));
+    const got = dns[host] ?? dns.both;
+    if (got === "down") return route.abort();
+    return route.fulfill({ status: 200, contentType: "application/dns-json", headers: cors, body: JSON.stringify(got ? { Status: 0, Answer: got.map((k) => ({ type: 16, data: `"ledger-key=${k}"` })) } : { Status: 3 }) });
+  });
+  await context.route("https://fundingmachine-ledger.vercel.app/**", (route) => (ledger === "down" ? route.abort() : route.fulfill({ status: ledger.unknown ? 404 : 200, contentType: "application/json", headers: cors,
+    body: JSON.stringify(ledger.unknown ? { error: { code: "key_unknown" } } : { contract: "ledger-keys/v0", key: { did, status: "active", until: null, ...ledger } }) })));
+  await ready(page);
+  await page.setInputFiles("#certificate", at("certificate.json"));
+  const r = await check(page);
+  want(r.v.outcome === "valid" && await page.inputValue("#company") === "", "the page suggests a company");
+  want((await page.textContent("#your-record")).includes(`_provenance-ledger`) && (await page.textContent("#your-record")).includes(`ledger-key=${did}`), "the record to publish is not shown");
+  const ask = async (typed, d, l = {}) => {
+    dns = d; ledger = l;
+    await page.fill("#company", typed);
+    await page.press("#company", "Enter");
+    await page.waitForFunction(() => !document.getElementById("ask-company").disabled && !/^Asking/.test(document.getElementById("company-answer").textContent) && document.getElementById("company-answer").textContent, null, { timeout: 30000 });
+    return page.textContent("#company-answer");
+  };
+  want(/^Not asked\./.test(await ask("the company", {})) && ![...asked].some((h) => /dns/.test(h)), "words that are no address are asked about");
+  for (const [what, d, l, expected] of [
+    ["listed, and the Ledger's", { both: [did] }, {}, /^Yes\. company\.com lists this key, and the Ledger made it/],
+    ["listed beside an earlier key", { both: [other, did] }, {}, /^Yes\./],
+    ["listed, and leaked", { both: [did] }, { status: "compromised", compromised_at: "2026-11-01T00:00:00.000Z" }, /^Take care\. .*the key leaked/],
+    ["listed, and not the Ledger's", { both: [did] }, { unknown: true }, /^Take care\. .*did not make this key/],
+    ["listed, and the Ledger out of reach", { both: [did] }, "down", /^Not checked\. .*whether the key has leaked/],
+    ["another key", { both: [other] }, {}, /^Not this key\. company\.com lists 1 key/],
+    ["no record", {}, {}, /^Not listed\. .*nothing for or against/],
+    ["the two differ", { "dns.google": [did], "cloudflare-dns.com": null, both: null }, {}, /^(Not settled\. dns\.google shows)/],
+    ["one out of reach", { "dns.google": [did], "cloudflare-dns.com": "down" }, {}, /^Not checked\. .*nothing about the certificate/]]) {
+    const said = await ask("https://www.company.com/contact", d, l);
+    want(expected.test(said) && (/^Yes/.test(said) || !/Yes\./.test(said)), `${what}: ${said}`);
+  }
+  want([...names].join() === "_provenance-ledger.company.com", `asked for ${[...names]}`);
+  want(await page.evaluate(() => window.VERDICT.outcome) === "valid", "the answer changed the verdict");
+  await page.click("#clear");
+  await page.setInputFiles("#certificate", file("certificate.json", Buffer.from(readFileSync(at("certificate.json"), "utf8").replace('"events": 15', '"events": 16'))));
+  const bad = await check(page);
+  want(bad.v.outcome === "invalid" && !(await page.$("#company")), `an altered certificate: ${bad.v.outcome}`);
+});
 await run("changed after it was signed: each change with the reason recorded, and three ways of having none", async ({ page, want }) => {
   const dir = join(repo, "tools", "pyodide", "page", "changed");
   await ready(page);

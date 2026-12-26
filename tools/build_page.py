@@ -85,7 +85,7 @@ SOURCE = "https://github.com/Korentsvit/fundingmachine-verify"
 # docs/HOSTED_PAGE.md, section 11; tests/test_page.py checks the two agree.
 POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; "
           "connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app "
-          "https://mempool.space https://blockstream.info; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; "
+          "https://mempool.space https://blockstream.info https://dns.google https://cloudflare-dns.com; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 OTHER_HEADERS = {
     "Referrer-Policy": "no-referrer",
@@ -208,7 +208,7 @@ PAGE_NEEDS = {"fmverify/api.py": ("verify", "verify_json", "bitcoin_heights"), "
 
 PAGES = ("index.html", "many.html", "anchors.html")
 MODULE = "common.mjs"
-PARTS = ("certificates.mjs", "compare.mjs", "doc_text.py")  # what not every page uses
+PARTS = ("certificates.mjs", "company.mjs", "compare.mjs", "doc_text.py")  # what not every page uses
 # The certificate the page offers as its example: one of the two the Ledger's public submission index lists.
 EXAMPLE = {"source": "verdicts/certificates/2026-10-17T2110Z/certificate.pdf", "file": "example-certificate.pdf",
            "name": "certificate.pdf"}
@@ -256,7 +256,7 @@ def notice(site: Path, info: dict, licence_texts: list[dict]) -> str:
     lines += [f"{info['wheel']['file']}", f"  fm-verify {wheel['version']}, {origin} (commit {fm['commit']}).",
               f"  Licence: {wheel['licence']}; its licence file is inside the wheel ({', '.join(wheel['files'])}).",
               f"  Source: {SOURCE}", ""]
-    lines += ["index.html, many.html, anchors.html, common.mjs, certificates.mjs, compare.mjs, doc_text.py, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
+    lines += ["index.html, many.html, anchors.html, common.mjs, certificates.mjs, company.mjs, compare.mjs, doc_text.py, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
               f"  This repository's own files, Apache-2.0. Source: {SOURCE}", ""]
     t = {x["file"]: x for x in licence_texts}
     lines += [", ".join(PYODIDE_FILES), f"  Pyodide {PYODIDE['version']}. Licence: {t['LICENSE-pyodide.txt']['licence']}, "

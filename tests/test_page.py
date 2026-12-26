@@ -18,6 +18,7 @@ PAGES = {name: (ROOT / "page" / name).read_text(encoding="utf-8") for name in bu
 MODULE = (ROOT / "page" / build_page.MODULE).read_text(encoding="utf-8")
 SCRIPTS = {name: build_page.inline(html, "script") for name, html in PAGES.items()} | {build_page.MODULE: MODULE}
 SCRIPTS["certificates.mjs"] = (ROOT / "page" / "certificates.mjs").read_text(encoding="utf-8")
+SCRIPTS["company.mjs"] = (ROOT / "page" / "company.mjs").read_text(encoding="utf-8")
 SCRIPTS["compare.mjs"] = (ROOT / "page" / "compare.mjs").read_text(encoding="utf-8")
 
 
@@ -44,7 +45,8 @@ def test_one_inline_script_and_style_and_nothing_loaded_from_elsewhere(name):
     assert not re.search(r"<script[^>]*\bsrc=", html)
     assert not re.search(r"<link\b|<img\b|<iframe\b|@import|url\(", html)
     assert not re.search(r"<[^>]*\s(?:on[a-z]+|style)=", html)  # no inline event handlers, no inline style attributes
-    assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs", *([] if name == "anchors.html" else ["./certificates.mjs", "./compare.mjs"])]
+    parts = {"index.html": ["./certificates.mjs", "./compare.mjs", "./company.mjs"], "many.html": ["./certificates.mjs", "./compare.mjs"]}
+    assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs", *parts.get(name, [])]
 
 
 @pytest.mark.parametrize("name", SCRIPTS)
@@ -59,11 +61,11 @@ def test_the_pages_ask_only_the_hosts_their_policy_allows():
     allowed = {c for c in connect if c.startswith("https://")}
     consts = dict(re.findall(r'^const (MIRROR|RECORD) = "(https://[^"/]+)', SCRIPTS["anchors.html"], re.M))
     explorers = re.search(r"^export const EXPLORERS = \[(.*?)\];", MODULE, re.M).group(1)
-    assert set(consts.values()) | set(re.findall(r'"(https://[^"/]+)"', explorers)) == allowed
+    assert set(consts.values()) | set(re.findall(r'"(https://[^"/]+)"', explorers)) | {"https://dns.google", "https://cloudflare-dns.com"} == allowed
     # Every request goes through get(), in the module, and get() is called only with those constants, the explorers or a
     # file of the site's own that site.json names.
-    # The one exception is the certificate page's question to the Ledger, tested below.
-    assert {name: len(re.findall(r"\bfetch\(", s)) for name, s in SCRIPTS.items() if "fetch(" in s} == {"certificates.mjs": 1, "common.mjs": 1}
+    # The exceptions are the certificate page's questions to the Ledger and to the two DNS resolvers, tested below.
+    assert {name: len(re.findall(r"\bfetch\(", s)) for name, s in SCRIPTS.items() if "fetch(" in s} == {"certificates.mjs": 1, "common.mjs": 1, "company.mjs": 1}
     for name, script in SCRIPTS.items():
         for arg in re.findall(r"(?<![.\w])(?<!function )get\(([^,)]+)", script):
             assert re.match(r'`\$\{(base|RECORD|origin)\}|site\.(wheel\.file|roots_file|anchors_file|example\.file)$|"site\.json"$|"doc_text\.py"$', arg.strip()), (name, arg)
@@ -79,7 +81,21 @@ def test_the_ledger_is_asked_about_the_certificates_keys_only_when_the_reader_pr
     for name in ("index.html", "many.html"):
         script = SCRIPTS[name]
         calls = [m.start() for m in re.finditer(r"\baskKey\(", script)]
-        assert len(calls) == 1 and script.rfind('button.addEventListener("click"', 0, calls[0]) > script.rfind("function ", 0, calls[0])
+        assert len(calls) == (2 if name == "index.html" else 1)
+        for at in calls:
+            assert re.findall(r'(?:button\.addEventListener\("click"|form\.addEventListener\("submit")|^(?:async )?function ', script[:at], re.M)[-1].endswith(('"click"', '"submit"'))
+
+
+def test_a_companys_address_is_only_ever_the_one_the_reader_typed():
+    """Section 15: asked only when the reader presses the button, of two named resolvers, and never suggested by a file."""
+    module, script = SCRIPTS["company.mjs"], SCRIPTS["index.html"]
+    assert re.findall(r'=> `(https://[^/`]+)/', module) == ["https://dns.google", "https://cloudflare-dns.com"]
+    assert re.findall(r"\bfetch\((\w+)\(name\)", module) == ["address"] and "import" not in re.sub(r"//.*", "", module)
+    assert re.findall(r"(?<!function )domainOf\((.*?)\)", script) == ["input.value"]
+    assert re.findall(r"listedAt\((.*?)\)", script) == ["domain, did"]
+    question = script.split("function companyQuestion(", 1)[1].split("\nfunction ", 1)[0]
+    assert question.index('addEventListener("submit"') < question.index("domainOf(") < question.index("listedAt(")
+    assert "input.value =" not in script and not re.search(r'id: "company"[^}]*value:', script)
 
 
 def test_the_certificate_page_sends_nothing_the_reader_gave():
