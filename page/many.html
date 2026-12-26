@@ -5,60 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Check many certificates | FundingMachine Verify</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#f5f2ec;--fg:#1b2322;--muted:#56605d;--line:#d8d3c7;--panel:#fffdf9;--accent:#0f655f;--bad:#8a1f1f;--warn:#7a5200;--ok:#1d5e2e;--code:#ece8de}
-@media (prefers-color-scheme:dark){:root{--bg:#121817;--fg:#ecebe6;--muted:#a4aeab;--line:#33403d;--panel:#1a2321;--accent:#6fcfc4;--bad:#f0a0a0;--warn:#e8c070;--ok:#9fd8ad;--code:#24302d}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:66rem;margin:0 auto;padding:1.25rem 1rem 4rem;overflow-wrap:anywhere}
-.top{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;align-items:baseline;margin-bottom:2.25rem}
-.top strong{margin-right:auto}
-h1{font-size:clamp(1.8rem,5vw,2.9rem);line-height:1.1;letter-spacing:-.02em;margin:0 0 .75rem;max-width:20ch}
-h2{font-size:1.45rem;line-height:1.2;letter-spacing:-.01em;margin:3rem 0 .5rem}
-h3{font-size:1rem;margin:1.25rem 0 .25rem}
-p,li{max-width:44rem}
-.lead{font-size:1.1rem}
-.muted{color:var(--muted)}
-a{color:var(--accent)}
-code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem}
-code{background:var(--code);padding:0 .2em;border-radius:3px;overflow-wrap:anywhere}
-form,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem;margin:1.25rem 0}
-.drop{display:block;border:2px dashed var(--accent);border-radius:10px;padding:1.75rem 1rem;text-align:center;cursor:pointer}
-.drop.over{background:var(--code);border-style:solid}
-.drop b{display:block;font-size:1.15rem}
-.drop{position:relative}
-.drop input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
-.drop:focus-within{outline:3px solid var(--accent);outline-offset:2px}
-.pick{color:var(--accent);text-decoration:underline}
-.given{display:block;font-weight:600;margin-top:.4rem}
-[hidden]{display:none!important}
-fieldset{border:1px solid var(--line);border-radius:6px;margin:1rem 0;padding:.5rem .75rem .75rem}
-legend{font-weight:600;padding:0 .25rem}
-fieldset label{display:block;margin:.35rem 0}
-.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:1rem 0 .25rem}
-button{font:inherit;font-weight:600;padding:.6rem 1.15rem;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);cursor:pointer}
-button.secondary{background:transparent;color:var(--accent)}
-button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.outcome{border:2px solid var(--line);border-radius:12px;padding:1rem;margin:1rem 0;background:var(--panel)}
-.outcome .word{font-size:1.7rem;font-weight:700;letter-spacing:.04em}
-.outcome.valid{border-color:var(--ok)}.outcome.invalid{border-color:var(--bad)}.outcome.indeterminate{border-color:var(--warn)}
-.status{font-weight:700;text-transform:uppercase;font-size:.8rem;letter-spacing:.05em}
-.status.fail{color:var(--bad)}.status.warn{color:var(--warn)}.status.pass{color:var(--ok)}
-.table{width:100%;border-collapse:collapse;font-size:.92rem}
-.table th,.table td{border-bottom:1px solid var(--line);padding:.35rem .4rem;text-align:left;vertical-align:top}
-.table td{white-space:nowrap;font-variant-numeric:tabular-nums}
-.scroll{overflow:auto;max-height:28rem}
-details{border-top:1px solid var(--line);padding:.35rem 0}
-summary{cursor:pointer}
-#log{font-size:.9rem}
-.err{border:2px solid var(--bad);border-radius:8px;padding:1rem;margin:1rem 0}
-.note{border-left:3px solid var(--accent);padding-left:1rem}
-main{max-width:80rem}
-textarea{font:inherit;font-size:.92rem;display:block;margin:.35rem 0 0;width:100%;max-width:60rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);tab-size:16}
+/* look.css */
 ul.err{padding-left:2rem}
 .sum{font-size:1.25rem;font-weight:600}
-progress{width:100%;max-width:44rem;height:.6rem;accent-color:var(--accent)}
+progress{width:100%;height:.6rem;accent-color:var(--accent)}
 .found td{white-space:normal;overflow-wrap:break-word}
 .found td:first-child{min-width:11rem;overflow-wrap:anywhere}
 .found td:nth-child(2){min-width:13rem}
@@ -69,17 +21,20 @@ progress{width:100%;max-width:44rem;height:.6rem;accent-color:var(--accent)}
 @media (max-width:56rem){.found,.found tbody,.found tr,.found td{display:block}.found thead{display:none}.found tr{border-bottom:1px solid var(--line);padding:.6rem 0}
 .found td{border:0;min-width:0!important;padding-left:.75rem}.found td.none{display:none}
 .found td[data-of]::before{content:attr(data-of) ": ";color:var(--muted)}}
+textarea{font:inherit;font-size:15px;display:block;margin:.35rem 0 0;width:100%;max-width:60rem;padding:.6rem .75rem;border:1px solid #aebed0;border-radius:7px;background:#fff;color:var(--fg);tab-size:16}
 </style>
 </head>
 <body>
+<header class="site"><a class="logo" href="https://fundingmachine.ai/"><svg viewBox="0 0 35 32" fill="#184ce5" aria-hidden="true"><path d="M1 2H34L29 9H1ZM1 12.5H26.5L21.5 19.5H1ZM1 23H15.5L10.5 30H1Z"/><path d="M23 23H30L25 30H18Z" fill="#007d78"/></svg>FundingMachine <span>Verify</span></a>
+<nav aria-label="Site"><a href="./">Check a certificate</a><a href="many.html" aria-current="page">Check many</a><a href="anchors.html">Every anchor</a></nav>
+<a class="pilot" href="https://api.fundingmachine.ai/ledger/certify">Certify a document</a></header>
 <main>
-<nav class="top" aria-label="Site"><strong>FundingMachine Verify</strong>
-  <a href="./#check">Check a certificate</a><a href="many.html" aria-current="page">Check many at once</a><a href="./#timeline">Anchors, day by day</a><a href="anchors.html">Check every anchor</a></nav>
-
-<h1>Check a whole call at once</h1>
+<div class="stage">
+<div>
+<p class="where">Up to 500 certificates at a time</p>
+<h1>Check a whole call <em>at once</em></h1>
 <p class="lead">Give this page every certificate you received. It checks each one here in your browser and gives you one
 table to work from. You need no account, and nothing you give it is uploaded.</p>
-
 <form id="check" novalidate>
   <label class="drop" id="drop"><b>Drop the certificates here, or choose them</b>
     <span class="muted">PDF or JSON files, exactly as you received them, up to 500 at a time</span>
@@ -90,22 +45,30 @@ table to work from. You need no account, and nothing you give it is uploaded.</p
     <button type="button" class="secondary" id="stop" hidden>Stop</button>
     <button type="button" class="secondary" id="clear">Clear</button></p>
   <input type="file" id="folder" webkitdirectory hidden aria-label="A folder of certificates">
-  <p class="muted">When you press Check, this page asks the two block explorers, mempool.space and blockstream.info, for the
+  <p class="muted small">When you press Check, this page asks the two block explorers, mempool.space and blockstream.info, for the
     Bitcoin blocks the certificates name. They learn the block heights, your IP address, and that the request comes from this
     page. Your files, their names and their hashes stay in this tab, and a reload forgets them.</p>
 </form>
+</div>
+<figure class="ring" id="figure" aria-label="Your files, what fixes their time, and the answers">
+  <div id="flow"></div>
+  <p class="read" id="flow-read"></p>
+</figure>
+</div>
 
+<div class="wrap">
 <section aria-live="polite"><p id="now" hidden></p></section>
 <progress id="progress" hidden max="1" value="0" aria-label="Certificates checked"></progress>
 <section id="result" hidden tabindex="-1" aria-label="The results"></section>
 
-<footer class="panel" id="build">
+</div>
+</main>
+<footer class="foot" id="build"><div class="wrap">
   <h2>This page</h2>
   <p>It runs <a href="https://github.com/Korentsvit/fundingmachine-verify">fm-verify</a>, an open source verifier, in your
     browser. The command line gives the same verdict and remains the proof.</p>
   <div class="muted" id="build-text">Reading the build.</div>
-</footer>
-</main>
+</div></footer>
 <script type="module">
 // Many certificates in one drop (docs/HOSTED_PAGE.md, section 14). Each is checked as index.html checks one, by the same
 // verifier. What is compared across them, a repeated text, document or key, is this page's own work and no verdict.
@@ -114,6 +77,7 @@ import { $, b64, bitcoinHeights, download, el, EXPLORERS, headersFrom, inBitcoin
 import { KEYS_NOTE, askAbout, askKey, fixedAt, plural, prepare, readCertificate } from "./certificates.mjs";
 import { answerFor, listedAt, readList, txtAt } from "./company.mjs";
 import { csv } from "./compare.mjs";
+import { flow } from "./flow.mjs";
 
 const LIMIT = 64 * 1024 * 1024, MOST = 500, MOST_BLOCKS = 12;
 const pyodide = loadVerifier().then(({ py, wheelHash }) => { prepare(py); return { py, wheelHash }; });
@@ -123,6 +87,7 @@ pyodide.then(({ wheelHash }) => { showBuild($("build-text"), wheelHash); $("go")
 const say = (text) => { $("now").textContent = text; $("now").hidden = !text; };
 const breathe = () => new Promise((ok) => setTimeout(ok, 0));
 
+const figure = flow($("flow"), $("flow-read")); // every file as one line, drawn as it is checked
 let given = [], running = false, stopped = false, companies = ""; // the last: the reader's own list, kept for the next check
 const pathOf = (f) => f.webkitRelativePath || f.name;
 // A name as it is shown: without the characters that hide or turn text round, since it stands inside other files' rows.
@@ -134,6 +99,7 @@ function take(list) {
   const n = given.filter((f) => /\.(pdf|json)$/i.test(f.name)).length;
   $("given").textContent = given.length ? `${plural(n, "certificate file")} chosen` : "";
   $("given").hidden = !given.length;
+  figure(Math.min(n, MOST));
 }
 $("files").addEventListener("change", () => take($("files").files));
 $("folder").addEventListener("change", () => take($("folder").files));
@@ -498,8 +464,10 @@ $("check").addEventListener("submit", async (e) => {
       await breathe();
       try { if (r.file) await checkOne(py, r, roots); } catch (x) { broken(r, x); }
       done += 1;
+      if (rows.length <= 60 || done % 10 === 0) figure(list.length, rows.slice(0, done));
     }
     const whole = rows.slice(0, done);
+    figure(list.length, whole);
     show(whole, given.filter((f) => !/\.(pdf|json|sig)$/i.test(f.name)).map(shown), list.length - done, missing);
     say(stopped ? "Stopped." : `Done: ${plural(done, "file")}.`);
     window.RESULTS = whole.map((r) => ({ name: r.name, outcome: r.outcome, word: r.word, why: r.why, flags: r.flags, time: r.time, key: r.key, kin: r.kin }));

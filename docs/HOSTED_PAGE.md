@@ -27,7 +27,9 @@ rests on. The command line remains the proof; the page is a convenience
 ## 2. What it loads
 
 Everything comes from the page's own origin. No script, stylesheet, font or
-image is loaded from anywhere else.
+image is loaded from anywhere else. The pages share one look, `page/look.css`,
+which the build writes into each page's own inline style. It follows
+FundingMachine's brand and is light only.
 
 | Files | Source | Pinned by |
 | --- | --- | --- |
@@ -35,6 +37,7 @@ image is loaded from anywhere else.
 | Pyodide: `pyodide.mjs`, `pyodide.asm.js`, `pyodide.asm.wasm`, `python_stdlib.zip`, `pyodide-lock.json` | the `pyodide` npm package of the pinned version | the page's npm lock file |
 | `cryptography` and what it depends on (for Pyodide 0.27.7: cffi, openssl, pycparser, six) | Pyodide's distribution for that version | the SHA-256 values in `pyodide-lock.json`; `tools/pyodide/policy/fetch_packages.py` keeps no other file |
 | The fm-verify wheel | the wheel published with a tagged release of this repository, built there by `tools/build_release.py` | its SHA-256, which anyone can rebuild; the anchors page's build pins it (section 11.7) |
+| `mona-sans.woff2`, its licence, and `icon.svg` | Mona Sans (SIL Open Font License 1.1); the icon is this repository's | this repository, `page/` |
 | `NOTICE`, and the licence texts it names that a package does not carry (Pyodide's, CPython's and OpenSSL's) | each project's own repository, at the version served | the SHA-256 values in `tools/build_page.py` (section 11.3) |
 
 * The tested combination is Pyodide 0.27.7 (Python 3.12) with cryptography
@@ -188,7 +191,7 @@ page shows that.
 ## 7. Showing the answer
 
 1. **The outcome.** The page shows the outcome word exactly as the verifier
-   gives it: VALID, INVALID or INDETERMINATE.
+   gives it: Valid, Invalid or Indeterminate.
    * The verdict's statement is always beside it.
    * The "Relied on" and "Does not establish" lists are on the same screen,
      without a click.
@@ -224,7 +227,7 @@ page shows that.
 8. **The clock.** The verdict's `checked_at` comes from the reader's clock, and
    the page says so.
 9. **Layout.** The page fits a 390-pixel screen without sideways scrolling,
-   works in light and dark, and can be used from the keyboard.
+   and can be used from the keyboard.
 
 ## 8. Conformance of the page
 
@@ -345,7 +348,7 @@ gives on a checkout of the same commit:
 The page must send this policy as an HTTP header:
 
 ```
-default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app https://mempool.space https://blockstream.info https://dns.google https://cloudflare-dns.com; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app https://mempool.space https://blockstream.info https://dns.google https://cloudflare-dns.com; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
 * `SCRIPT_HASHES` and `PAGE_STYLE_HASHES` are the hashes of the inline
@@ -609,32 +612,38 @@ reader need not save and choose files.
 
 ### 12.4 The timeline
 
-The figure draws two kinds of anchor from `anchors.json`, which the build
-writes from the newest verdict filed under `verdicts/ledger-anchors/`:
+One ring (`page/ring.mjs`), beside the form here and on the anchors page,
+draws two kinds of anchor from `anchors.json`, which the build writes from the
+newest verdict filed under `verdicts/ledger-anchors/`:
 
-| Light | What it is | Who checked it |
+| Mark | What it is | Who checked it |
 | --- | --- | --- |
 | Circle | an anchor of the public mirror: a root over the hashes of FundingMachine's own published records | that verdict, every one |
 | Diamond | an anchored hour of the event store, which certificates rest on, at the hour's close | nobody yet: the Ledger's listing states it, and checking a certificate checks its hour |
 
-* A line runs from each light to the first Bitcoin block its proof names,
-  placed by the time in that block's header. The build stops if the filed
-  headers do not hold that block, or give it another merkle root than the
-  listing does.
-* The two kinds differ by shape. A hollow light has no block yet. Neither
-  shape nor colour says anything about quality.
-* The figure is complete and still when the page opens. Playing the days is
-  the reader's choice, and is not offered where the reader has asked for
-  reduced motion; the day slider always works.
-* Every light can be read by pointer, by arrow key and in a table.
-* Under the figure, "What these numbers count" says what each number counts,
-  what it does not, and where it comes from.
-* `/?at=TIME#timeline` opens the page at one light, by its `at` in
+* A spoke is a day, and a place along it an hour of that day (UTC), midnight
+  on the inside. Colour tells the months apart, and each is named.
+* A thread runs from each mark to the hour of the day, on the clock in the
+  middle, in which the first Bitcoin block its proof names was made, by the
+  time in that block's header. The build stops if the filed headers do not
+  hold that block, or give it another merkle root than the listing does.
+* A bar outside the ring gives the day's longest wait for a block.
+* The two kinds differ by shape. A hollow mark has no block yet, and no
+  thread. Neither shape nor colour says anything about quality.
+* The threads draw themselves once when the page opens. Nothing else moves
+  unless the reader plays the days. Where the reader has asked for reduced
+  motion nothing moves, and the day slider still works.
+* At rest the ring shows one certificate hour, the first, with its block.
+  Every mark can be read by pointer, by arrow key and in a table, and every
+  hour of the clock by pointer.
+* Under the figure, "What these numbers count" says how to read it, what each
+  number counts, what it does not, and where it comes from.
+* `/?at=TIME#timeline` opens the page at one mark, by its `at` in
   `anchors.json`: an anchor's time, or an hour's start.
 * `anchors.json` is readable from any site (`Access-Control-Allow-Origin: *`
   on every path; the files are public and the site sets no cookie).
-* When a valid certificate's anchored root is one of the lights, the page
-  rings it.
+* When a valid certificate's anchored root is one of the marks, the ring
+  names it "Your certificate". For any other verdict it does not.
 
 ### 12.5 Limits
 
@@ -751,6 +760,10 @@ A funder closes a call with hundreds of applications. This page checks up to
    named, so that one certificate naming no real block leaves the others
    alone; one naming more than 12 blocks is sent to the page of section 12.
    The files are checked one after another and the reader can stop.
+   Beside the form each file is one line (`page/flow.mjs`), from the file to
+   what fixes its time to the answer. It repeats the table and adds nothing;
+   a file that is not valid, or that could not be read, or whose signature
+   could not be, passes the middle by, because nothing is said of its time.
 3. **What only shows across the files** is the page's own work and no
    verdict: the same file twice; the same certificate in another form or
    issued again; two certificates for the same text or the same writing

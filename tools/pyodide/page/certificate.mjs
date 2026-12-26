@@ -63,12 +63,12 @@ await run("the public example, as a visitor checks it", async ({ page, want, ask
   const r = await check(page);
   want(r.v.outcome === "valid", `outcome ${r.v.outcome || r.v.error}, expected valid`);
   want(r.steps.join(" ") === ALL, `steps ${r.steps.join(" ")}, expected ${ALL}`);
-  for (const s of ["VALID", "Relied on", "Does not establish", "it does not detect AI", "Compare it with a key", "fm-verify record-certificate certificate.pdf"]) {
+  for (const s of ["Valid", "Relied on", "Does not establish", "it does not detect AI", "Compare it with a key", "fm-verify record-certificate certificate.pdf"]) {
     want(r.text.includes(s), `the result does not say: ${s}`);
   }
   want(r.frame, "no sandboxed report frame");
   want([...asked].sort().join() === "blockstream.info,mempool.space", `asked ${[...asked]}`);
-  want((await page.textContent("#fig-read")).startsWith("The certificate you checked rests on this light. The hour that closed at 17 Oct 2026, 19:00 UTC"), "its anchor is not ringed in the timeline");
+  want((await page.textContent("#fig-read")).startsWith("The certificate you checked rests on this anchor. The hour that closed at 17 Oct 2026, 19:00 UTC"), "its anchor is not marked in the ring");
 });
 await run("the JSON form with its signature", async ({ page, want }) => {
   await ready(page);
@@ -109,10 +109,17 @@ await run("a certificate with no root yet: valid, and plain that nothing outside
   r = await check(page);
   want(r.v.outcome === "invalid" && r.steps[0] === "fails", `another document: ${r.v.outcome || r.v.error}, steps ${r.steps.join(" ")}`);
 });
+// The figure's line passes the middle exactly where the table says what fixes the file's time.
+const flowAgrees = async (page, want) => {
+  const rows = await page.evaluate(() => window.RESULTS.map((r, i) => [r.time ? 2 : 1, (document.querySelector(`#flow [data-file="${i}"]`)?.getAttribute("d").match(/C/g) || []).length]));
+  want(rows.length > 0 && rows.every(([said, drawn]) => said === drawn), `the figure and the table differ on what fixes the time: ${JSON.stringify(rows)}`);
+};
+// Whether the pinned release reads a map: the page offers the file, inside its closed list of more files, only then.
+const readsMap = (page) => page.evaluate(() => !document.getElementById("drop-authorship").hidden);
 const map_case = (...p) => fixture("certificate", "authorship-map-valid", ...p);
 await run("the authorship map: every part of the text marked, on a build that reads it", async ({ page, want }) => {
   await ready(page);
-  const reads = await page.locator("#drop-authorship").isVisible();
+  const reads = await readsMap(page);
   await page.setInputFiles("#certificate", map_case("certificate.json"));
   await page.setInputFiles("#document", map_case("exported.txt"));
   await page.setInputFiles("#authorship", map_case("authorship.json"));
@@ -255,8 +262,8 @@ await run("four files in one drop: each taken for what it is", async ({ page, wa
   await page.waitForFunction(() => document.getElementById("given-certificate").textContent.startsWith("statement.pdf"), null, { timeout: 5000 });
   const r = await check(page);
   want(r.v.outcome === "valid", `the PDF: ${r.v.outcome || r.v.error}`);
-  if (await page.locator("#drop-authorship").isVisible()) want(await page.locator("#result .words mark").count() > 1, "the map in the PDF marks nothing");
-  if (await page.locator("#drop-authorship").isVisible()) want(/printed pages were not compared/.test(await page.locator("#result .steps").textContent()), "the page does not say what the PDF's text is");
+  if (await readsMap(page)) want(await page.locator("#result .words mark").count() > 1, "the map in the PDF marks nothing");
+  if (await readsMap(page)) want(/printed pages were not compared/.test(await page.locator("#result .steps").textContent()), "the page does not say what the PDF's text is");
   // The form Capture also prints: the PDF holds the certificate and the map, and the reader adds the text's own file.
   const without = Buffer.from(readFileSync(fixture("certificate", "authorship-map-in-pdf", "certificate.pdf"), "latin1").replaceAll("(application.txt)", "(applicatioN.txt)"), "latin1");
   await page.click("#clear");
@@ -264,7 +271,7 @@ await run("four files in one drop: each taken for what it is", async ({ page, wa
   await page.setInputFiles("#document", map_case("exported.txt"));
   const two = await check(page);
   want(two.v.outcome === "valid", `the PDF without its text, and the text: ${two.v.outcome || two.v.error}`);
-  if (await page.locator("#drop-authorship").isVisible()) want(await page.locator("#result .words mark").count() > 1, "the PDF without its text, and the text: nothing is marked");
+  if (await readsMap(page)) want(await page.locator("#result .words mark").count() > 1, "the PDF without its text, and the text: nothing is marked");
 });
 await run("the application received, against the certified text: every changed word, in this tab alone", async ({ page, want, asked }) => {
   const text = readFileSync(map_case("exported.txt"), "utf8"), lines = text.split("\n");
@@ -453,6 +460,7 @@ for (const down of [["blockstream.info"], ["mempool.space", "blockstream.info"]]
   await readyMany(page);
   const m = (await checkMany(page, [file("a.pdf", readFileSync(join(site, "example-certificate.pdf")))])).rows[0];
   want(m.word === "Could not be settled" && m.time === "Time-stamping authorities", JSON.stringify(m));
+  await flowAgrees(page, want); // not settled, and its time is still said: its line goes through the middle
 }, { alter: { down } });
 await run("a whole call in one drop: a verdict for each, and what only shows across them", async ({ page, want, asked }) => {
   await readyMany(page);
@@ -464,6 +472,7 @@ await run("a whole call in one drop: a verdict for each, and what only shows acr
     file("06 altered.json", cert_of("tampered-after-signing")), file("07 other record.json", cert_of("valid-not-anchored")), file("08 same text.json", cert_of("authorship-map-text-written-otherwise")),
     file("09 plain.pdf", readFileSync(fixture("certificate", "pdf-no-attachment", "certificate.pdf"))), file("10 newer.json", cert_of("unknown-version")), file("notes.txt", Buffer.from("notes"))]);
   const word = r.rows.map((x) => `${x.name.slice(0, 2)} ${x.word}`).join("; ");
+  await flowAgrees(page, want);
   want(word === "01 Valid; 02 Valid; 03 Could not be read; 04 Valid; 05 Valid; 06 Not valid; 07 Valid; 08 Valid; 09 Not a certificate; 10 Could not be settled", word);
   want(r.sum === "6 valid, 1 not valid, 1 could not be settled, 2 not read as a certificate.", r.sum);
   const row = (n) => r.rows.find((x) => x.name.startsWith(n)), flags = (n) => row(n).flags.join(" ");
@@ -650,17 +659,17 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
     want(await lights() === n, `${await lights()} lights drawn, ${n} anchors`);
     const of = (kind) => timeline.anchors.filter((a) => a.kind === kind).length;
     want((await page.textContent("#fig-sum")).includes(`: ${of("records")} anchors of records and ${of("hour")} certificate hours`), await page.textContent("#fig-sum"));
-    await page.click("[data-mode=wait]");
-    want(await lights() === n, "the wait view does not draw every anchor");
+    const threads = await page.locator("#plot .thread").count(), confirmed = timeline.anchors.filter((a) => a.height !== null).length;
+    want(threads === confirmed, `${threads} threads to a block, ${confirmed} anchors in Bitcoin`);
     await page.fill("#day", "0");
     const day0 = timeline.anchors.filter((a) => a.at.slice(0, 10) === timeline.anchors[0].at.slice(0, 10)).length;
     want(await lights() === day0, `${await lights()} lights on the first day, ${day0} anchors`);
     await page.fill("#day", await page.getAttribute("#day", "max"));
     await page.click("#play");
-    await page.waitForFunction(() => document.getElementById("play").textContent === "Play the days", null, { timeout: 60000 });
+    await page.waitForFunction(() => document.getElementById("play").getAttribute("aria-label") === "Play the days", null, { timeout: 60000 });
     want(await lights() === n, "played to the end, some anchors are missing");
     await page.focus("#plot svg");
-    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowRight");
     want((await page.textContent("#fig-read")).startsWith("Anchor of "), "the arrow keys read no anchor");
     await page.click("#fig-table summary");
     await page.waitForSelector("#fig-table tbody tr");
@@ -719,7 +728,7 @@ function request(kind, dir, exp) {
   watch(page, problems);
   await page.goto(`${origin}/`);
   await ready(page);
-  const reads = await page.locator("#drop-authorship").isVisible(); // a pinned release from before v0.5.0 reads no map
+  const reads = await readsMap(page); // a pinned release from before v0.5.0 reads no map
   // The suite is today's and the page's verifier may be an earlier release: a case it is known to get wrong says since when it is right.
   let n = 0;
   const known = [];
