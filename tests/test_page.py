@@ -45,7 +45,7 @@ def test_one_inline_script_and_style_and_nothing_loaded_from_elsewhere(name):
     assert not re.search(r"<script[^>]*\bsrc=", html)
     assert not re.search(r"<link\b|<img\b|<iframe\b|@import|url\(", html)
     assert not re.search(r"<[^>]*\s(?:on[a-z]+|style)=", html)  # no inline event handlers, no inline style attributes
-    parts = {"index.html": ["./certificates.mjs", "./compare.mjs", "./company.mjs"], "many.html": ["./certificates.mjs", "./compare.mjs"]}
+    parts = {"index.html": ["./certificates.mjs", "./compare.mjs", "./company.mjs"], "many.html": ["./certificates.mjs", "./company.mjs", "./compare.mjs"]}
     assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs", *parts.get(name, [])]
 
 
@@ -78,12 +78,15 @@ def test_the_ledger_is_asked_about_the_certificates_keys_only_when_the_reader_pr
         ("`${KEYS}?did=${encodeURIComponent(did)}`",
          ' cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(20000) ')]
     assert not re.search(r"(?<!function )\baskKey\(", script)
-    for name in ("index.html", "many.html"):
-        script = SCRIPTS[name]
-        calls = [m.start() for m in re.finditer(r"\baskKey\(", script)]
-        assert len(calls) == (2 if name == "index.html" else 1)
+    presses = r'(?:(?:button|whose)\.addEventListener\("click"|form\.addEventListener\("submit")|^(?:async )?function |const askLedger = '
+    # many.html asks in one place, askLedger, and that only from its two buttons.
+    for name, call, times in (("index.html", "askKey", 2), ("many.html", "askLedger", 2), ("many.html", "listedAt", 1)):
+        calls = [m.start() for m in re.finditer(rf"\b{call}\(", SCRIPTS[name])]
+        assert len(calls) == times
         for at in calls:
-            assert re.findall(r'(?:button\.addEventListener\("click"|form\.addEventListener\("submit")|^(?:async )?function ', script[:at], re.M)[-1].endswith(('"click"', '"submit"'))
+            assert re.findall(presses, SCRIPTS[name][:at], re.M)[-1].endswith(('"click"', '"submit"'))
+    asks = [m.start() for m in re.finditer(r"\baskKey\(", SCRIPTS["many.html"])]
+    assert len(asks) == 1 and re.findall(presses, SCRIPTS["many.html"][:asks[0]], re.M)[-1] == "const askLedger = "
 
 
 def test_a_companys_address_is_only_ever_the_one_the_reader_typed():
@@ -96,10 +99,15 @@ def test_a_companys_address_is_only_ever_the_one_the_reader_typed():
     question = script.split("function companyQuestion(", 1)[1].split("\nfunction ", 1)[0]
     assert question.index('addEventListener("submit"') < question.index("domainOf(") < question.index("listedAt(")
     # A record is the address's claim. The key confirms nothing back, so no word may say more than that.
-    assert "The key itself does not confirm this: an address could list another company's key." in question
+    assert "The key itself does not confirm this: an address could list another company's key." in module
     assert script.count("see that you claim") == 1 and "comes from you" not in PAGES["index.html"]
     assert "taking it away does not undo" in PAGES["index.html"]
     assert "input.value =" not in script and not re.search(r'id: "company"[^}]*value:', script)
+    # Many at once: the list begins with the files' names and no address, and only the reader's own words follow.
+    many = SCRIPTS["many.html"]
+    assert re.findall(r"list\.value = (.*);", many) == ['companies || rows.filter((r) => r.key).map((r) => `${r.name}\\t`).join("\\n")']
+    assert re.findall(r"(?<!\.)\bcompanies = (.*?);", many) == ['""', '""', "list.value"]
+    assert re.findall(r"readList\((.*?), ", many) == ["list.value"] and "could learn which companies applied to you" in many
 
 
 def test_the_certificate_page_sends_nothing_the_reader_gave():

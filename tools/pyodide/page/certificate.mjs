@@ -482,7 +482,7 @@ await run("a whole call in one drop: a verdict for each, and what only shows acr
   want(shown === r.rows.length, `${shown} rows need a look`);
   const [got] = await Promise.all([page.waitForEvent("download"), page.click("#result a[download]")]);
   const table = readFileSync(await got.path(), "utf8").replace(/^\ufeff/, "").trimEnd().split(/\r?\n/);
-  want(got.suggestedFilename() === "certificates.csv" && table.length === 11 && table[0].split(`","`).length === 17, `the saved table: ${table.length} lines, ${table[0]}`);
+  want(got.suggestedFilename() === "certificates.csv" && table.length === 11 && table[0].split(`","`).length === 19, `the saved table: ${table.length} lines, ${table[0]}`);
   want(new RegExp(JSON.parse(cert_of("authorship-map-valid")).credentialSubject.document.exported_sha256).test(table[4]), "the saved table does not carry the whole hash");
   await page.click("#clear");
   want(await page.locator("#result").isHidden() && await page.locator("#given").isHidden(), "Clear left something behind");
@@ -563,6 +563,53 @@ await run("the keys of a whole call: each asked about once, on the button, and a
   want(/Yes\./.test(first) && /No\.The Ledger did not make this key/.test(row) && !/Yes\.|No\./.test(bad), `${first} | ${row} | ${bad}`);
   want(/1 certificate needs a look because of a key/.test(said), said);
 }, { viewport: { width: 390, height: 844 }, query: "many.html" });
+await run("the companies of a whole call: each asked on the button, from the reader's own list, and what differs marked", async ({ page, want, context, asked }) => {
+  const did_of = (name) => JSON.parse(cert_of(name)).issuer.id, ours = did_of("valid-not-anchored"), cors = { "access-control-allow-origin": "*" }, names = [];
+  const other = "did:key:z6MkpTHR8VNsBxYAAWHut2Geadd9jSwuBV8xRoAnwWsdvktH", evil = '<img src=x onerror="document.title=1">.json';
+  let status = "active", down = false;
+  let zone = {};
+  for (const host of ["dns.google", "cloudflare-dns.com"]) await context.route(`https://${host}/**`, (route) => {
+    const name = new URL(route.request().url()).searchParams.get("name"), got = zone[name.replace("_provenance-ledger.", "")];
+    names.push(`${host} ${name}`);
+    return down ? route.abort() : route.fulfill({ status: 200, contentType: "application/dns-json", headers: cors, body: JSON.stringify(got ? { Status: 0, Answer: [{ type: 16, data: `"ledger-key=${got}"` }] } : { Status: 3 }) });
+  });
+  await context.route("https://fundingmachine-ledger.vercel.app/**", (route) => { const did = new URL(route.request().url()).searchParams.get("did");
+    return route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ contract: "ledger-keys/v0", key: { did, status, until: null, ...(status === "compromised" ? { compromised_at: "2026-11-01T00:00:00.000Z" } : {}) } }) }); });
+  await readyMany(page);
+  const r = await checkMany(page, [file("acme.json", cert_of("valid-not-anchored")), file("bolt.json", cert_of("authorship-map-valid")), file("cork.json", cert_of("valid-no-root-yet")), file("dust.json", cert_of("tampered-after-signing")), file(evil, cert_of("valid-not-anchored"))]);
+  const sorted = r.rows.map((x) => x.name), at = (name) => sorted.indexOf(name) + 1;
+  want(![...asked].some((h) => /dns|ledger/.test(h)), "a company was asked about before the reader pressed the button");
+  want((await page.inputValue("#companies")) === r.rows.filter((x) => x.key).map((x) => `${x.name}\t`).join("\n"), `the list begins as ${await page.inputValue("#companies")}`);
+  const ask = async (text) => {
+    names.length = 0;
+    await page.fill("#companies", text);
+    await page.click("#ask-companies");
+    await page.waitForFunction(() => !document.getElementById("ask-companies").disabled, null, { timeout: 60000 });
+    return { said: await page.textContent("#companies-answer"), rows: await page.evaluate(() => [...document.querySelectorAll(".found tbody tr")].map((tr) => tr.textContent)) };
+  };
+  let now = await ask("");
+  want(/No company was asked/.test(now.said) && !names.length, `nothing written: ${now.said}`);
+  zone = { "acme.example": ours, "bolt.example": other };
+  now = await ask("acme.json\tacme.example\nbolt.json\tbolt.example\ncork.json\tcork.example\ndust.json\tacme.example\nnobody.json\tx.example");
+  const row = (name) => now.rows[at(name) - 1];
+  want(/Does acme\.example list it\?Yes\./.test(row("acme.json")), `listed: ${row("acme.json")}`);
+  want(/Not this key\..*among them/.test(row("bolt.json")), `another key: ${row("bolt.json")}`);
+  want(/Not listed\.(?!.*Ask the company)/.test(row("cork.json")), `no key: ${row("cork.json")}`);
+  want(!/Does /.test(row("dust.json")) && /1 certificate was not asked about, because it has no signature that holds/.test(now.said), `a tampered one: ${row("dust.json")} ${now.said}`);
+  want(/^1 listed by the company you gave, 1 from a company that lists no key, which says nothing for or against it, 1 needs a look\. 1 certificate has no company yet\./.test(now.said) && /Line 5 names no certificate/.test(now.said), `the sum: ${now.said}`);
+  want(names.length === 6 && new Set(names).size === 6, `${names.length} questions: ${names.join(", ")}`);
+  const one_key = did_of("valid-no-root-yet") === ours;
+  want(/you gave them different companies/.test(row("cork.json")) === one_key, `one key and two companies: ${row("cork.json")}`);
+  // The Ledger's word counts too, asked again: a key that leaked is no yes, though its company still lists it.
+  status = "compromised";
+  await page.click("#ask-keys");
+  await page.waitForFunction(() => !document.getElementById("ask-keys").disabled, null, { timeout: 30000 });
+  const leaked = await page.textContent(`.found tbody tr:nth-child(${at("acme.json")})`);
+  want(/Take care\..*the key leaked/.test(leaked) && !/Yes\./.test(leaked), `a leaked key: ${leaked}`);
+  status = "active"; down = true;
+  now = await ask(`${evil}\tacme.example`);
+  want(/Not checked\..*nothing about the certificate/.test(row(evil)) && await page.title() !== "1", `out of reach: ${row(evil)}`);
+}, { query: "many.html" });
 await run("a file that is no certificate: invalid or could not check, never valid", async ({ page, want }) => {
   await ready(page);
   await page.setInputFiles("#certificate", file("letter.pdf", Buffer.from("%PDF-1.4 a letter")));

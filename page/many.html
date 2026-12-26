@@ -55,6 +55,8 @@ summary{cursor:pointer}
 .err{border:2px solid var(--bad);border-radius:8px;padding:1rem;margin:1rem 0}
 .note{border-left:3px solid var(--accent);padding-left:1rem}
 main{max-width:80rem}
+textarea{font:inherit;font-size:.92rem;display:block;margin:.35rem 0 0;width:100%;max-width:60rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg);tab-size:16}
+ul.err{padding-left:2rem}
 .sum{font-size:1.25rem;font-weight:600}
 progress{width:100%;max-width:44rem;height:.6rem;accent-color:var(--accent)}
 .found td{white-space:normal;overflow-wrap:break-word}
@@ -110,6 +112,7 @@ table to work from. You need no account, and nothing you give it is uploaded.</p
 import { $, b64, bitcoinHeights, download, el, EXPLORERS, headersFrom, inBitcoin, loadVerifier, sha256, shippedRoots, showBuild, site,
   timeUnmade, verify } from "./common.mjs";
 import { KEYS_NOTE, askAbout, askKey, fixedAt, plural, prepare, readCertificate } from "./certificates.mjs";
+import { answerFor, listedAt, readList, txtAt } from "./company.mjs";
 import { csv } from "./compare.mjs";
 
 const LIMIT = 64 * 1024 * 1024, MOST = 500, MOST_BLOCKS = 12;
@@ -120,7 +123,7 @@ pyodide.then(({ wheelHash }) => { showBuild($("build-text"), wheelHash); $("go")
 const say = (text) => { $("now").textContent = text; $("now").hidden = !text; };
 const breathe = () => new Promise((ok) => setTimeout(ok, 0));
 
-let given = [], running = false, stopped = false;
+let given = [], running = false, stopped = false, companies = ""; // the last: the reader's own list, kept for the next check
 const pathOf = (f) => f.webkitRelativePath || f.name;
 // A name as it is shown: without the characters that hide or turn text round, since it stands inside other files' rows.
 const shown = (f) => { const n = pathOf(f).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "\ufffd"); return n.length > 160 ? `${n.slice(0, 120)}...${n.slice(-30)}` : n; };
@@ -143,6 +146,7 @@ $("clear").addEventListener("click", () => {
   $("result").replaceChildren();
   $("result").hidden = true;
   window.RESULTS = undefined;
+  companies = "";
   say("");
 });
 for (const t of ["dragover", "drop"]) window.addEventListener(t, (e) => e.preventDefault());
@@ -267,6 +271,10 @@ function across(rows) {
   const once = same(files, (r) => r.cert.did && r.cert.id && [r.cert.did, r.cert.id, r.cert.covers, r.cert.about].join(" "), (o) => `The same certificate as ${names(o)}, in another form or issued again.`);
   same(once, (r) => r.cert.covers, claim("Covers the very same text as"));
   same(once, (r) => r.cert.about && `${r.record} ${r.cert.about}`, claim("Another certificate of the same writing record as"));
+  for (const r of rows.filter((x) => holds(x) && x.company)) {
+    const others = rows.filter((x) => holds(x) && x.company && x.cert.did === r.cert.did && x.company.domain !== r.company.domain);
+    if (others.length) r.flags.push(`One key signed this and ${names(others)}, and you gave them different companies.`);
+  }
 }
 // The keys, numbered as they first appear. A certificate can show that its key replaced another (section 12.2), and then the
 // two are one signer: said once the Ledger has confirmed both.
@@ -285,7 +293,7 @@ function number(rows) {
 }
 
 // ---- The table. Every word of it comes from the files or the verifier and is written as text.
-const needsLook = (r) => r.outcome !== "valid" || r.flags.length > 0 || (r.ledger && !r.ledger.good) || r.time === "Nobody but the issuer yet";
+const needsLook = (r) => r.outcome !== "valid" || r.flags.length > 0 || (r.ledger && !r.ledger.good) || (r.company && !r.company.good) || r.time === "Nobody but the issuer yet";
 const SHARES = [["human_typed", "typed"], ["imported", "brought in"], ["tool_generated", "written by a tool"], ["tool_edited", "changed by a tool"]];
 const share = (r, k) => (r.key !== undefined && holds(r) && r.cert.shares && /^\d{1,3}(\.\d+)?$/.test(r.cert.shares[k]) ? r.cert.shares[k] : "");
 const shares = (r) => SHARES.filter(([k]) => share(r, k)).map(([k, word]) => `${share(r, k)}% ${word}`);
@@ -300,7 +308,8 @@ function rowOf(r) {
   const key = cell("Signing key");
   if (r.key) {
     key.append(el("span", { text: `Key ${r.key}` }), small(r.sharing > 1 ? `signed ${r.sharing} of these` : "signed only this one"), ...r.kin.map(small));
-    if (r.ledger) key.append(el("span", { class: `status ${r.ledger.good ? "pass" : "fail"}`, text: r.ledger.word }), ...(r.ledger.good ? [] : [small(r.ledger.text)]));
+    if (r.ledger) key.append(small("Did the Ledger make it?"), el("span", { class: `status ${r.ledger.good ? "pass" : "fail"}`, text: r.ledger.word }), ...(r.ledger.good ? [] : [small(r.ledger.text)]));
+    if (r.company) key.append(small(`Does ${r.company.domain} list it?`), el("span", { class: `status ${r.company.word === "Yes." ? "pass" : r.company.good ? "muted" : "warn"}`, text: r.company.word }), ...(r.company.good ? [] : [small(r.company.text)]));
   }
   const known = r.key !== undefined && holds(r);
   const tr = el("tr", { class: r.outcome === "invalid" || refused(r) ? "bad" : needsLook(r) ? "look" : "" }, el("td", { text: r.name }), verdict,
@@ -312,9 +321,10 @@ function rowOf(r) {
 }
 const HEADS = ["File", "Verdict", "Issued", "Time fixed by", "How it was written", "Signing key", "Certified text, SHA-256"];
 const table = (rows) => rows.map((r) => [r.name, wordOf(r), r.why.join(" "), [...r.flags, ...(r.kin || []).map((k) => `Its key ${k}.`)].join(" "), r.key ? r.cert.issued : "", r.time || "", ...SHARES.map(([k]) => share(r, k)),
-  r.key ? r.cert.did : "", r.ledger ? `${r.ledger.word} ${r.ledger.text}` : r.key ? "Not asked" : "", r.key ? r.cert.covers || "" : "", r.key ? r.cert.about || "" : "", r.sha256 || "", r.checked || "", `fm-verify ${site.fmverify.version}`]);
+  r.key ? r.cert.did : "", r.ledger ? `${r.ledger.word} ${r.ledger.text}` : r.key ? "Not asked" : "",
+  r.company ? r.company.domain : "", r.company ? `${r.company.word} ${r.company.text}` : r.key ? "Not asked" : "", r.key ? r.cert.covers || "" : "", r.key ? r.cert.about || "" : "", r.sha256 || "", r.checked || "", `fm-verify ${site.fmverify.version}`]);
 const COLUMNS = ["File", "Verdict", "Why", "Also", "Issued", "Time fixed by", "Typed, %", "Brought in, %", "Written by a tool, %", "Changed by a tool, %", "Signing key",
-  "Did the Ledger make the key?", "Certified text, SHA-256", "Writing record", "This file, SHA-256", "Checked at", "Checked with"];
+  "Did the Ledger make the key?", "The company's address, as you gave it", "Does it list the key?", "Certified text, SHA-256", "Writing record", "This file, SHA-256", "Checked at", "Checked with"];
 function show(rows, skipped, left, missing) {
   number(rows);
   const count = (o) => rows.filter((r) => r.outcome === o && !refused(r)).length;
@@ -338,8 +348,7 @@ function show(rows, skipped, left, missing) {
   const answer = el("p", { id: "asked", role: "status" });
   if (dids.length) {
     const button = el("button", { type: "button", id: "ask-keys", text: `Ask the Ledger about ${dids.length === 1 ? "the key" : `the ${dids.length} keys`}` });
-    button.addEventListener("click", async () => {
-      button.disabled = true;
+    const askLedger = async (some, tell) => {
       // Each key once a round, a failure too: a Ledger that does not answer is not asked 500 times.
       const known = new Map();
       let missed = 0, down = 0;
@@ -350,23 +359,89 @@ function show(rows, skipped, left, missing) {
         }
         return known.get(did);
       };
-      for (const r of rows.filter((x) => x.key)) {
-        answer.textContent = `Asking. ${plural(known.size, "key")} asked about.`;
+      for (const r of some) {
+        tell.textContent = `Asking the Ledger. ${plural(known.size, "key")} asked about.`;
         try {
           const said = await askAbout(ask, r.cert.did, r.cert.issued, r.earlier, r.fixed);
           const worst = said.find(([ok, word]) => !ok && word === "No.") || said.find(([ok]) => !ok) || said[0];
           r.ledger = { good: worst[0], word: worst[1], text: worst[2] };
         } catch { missed += 1; r.ledger = undefined; }
       }
+      return missed;
+    };
+    const list = el("textarea", { id: "companies", rows: String(Math.min(12, rows.length + 1)), spellcheck: "false", autocapitalize: "none", autocomplete: "off", "aria-describedby": "companies-note" });
+    list.value = companies || rows.filter((r) => r.key).map((r) => `${r.name}\t`).join("\n");
+    list.addEventListener("input", () => { companies = list.value; });
+    const whose = el("button", { type: "button", id: "ask-companies", text: "Ask whether these companies list the keys" });
+    const told = el("div", { id: "companies-answer", role: "status" }), telling = el("p");
+    const busy = (yes) => { button.disabled = whose.disabled = yes; };
+    button.addEventListener("click", async () => {
+      busy(true);
+      const missed = await askLedger(rows.filter((x) => x.key), answer);
       const bad = rows.filter((r) => r.ledger && !r.ledger.good).length;
       answer.textContent = `${bad ? `${plural(bad, "certificate needs", "certificates need")} a look because of a key.` : missed ? "" : "The Ledger made every key."} `
         + (missed ? `The Ledger's answer could not be had for ${plural(missed, "certificate")}. That says nothing about their keys. Try again.` : "");
-      button.disabled = false;
+      for (const r of rows) if (r.found) judge(r);
+      busy(false);
       fill();
       window.ASKED = { bad, missed };
     });
+    // What the address says, and the Ledger's word on the same key: a yes needs both, as on the front page.
+    const judge = (r) => {
+      const { domain, said } = r.found;
+      let [good, word, text] = answerFor(domain, said);
+      if (said.outcome === "listed" && !r.ledger) [good, word, text] = [false, "Not checked.", `${domain} lists this key, but the Ledger could not be asked whether the key has leaked. Try again.`];
+      else if (said.outcome === "listed" && !r.ledger.good) [good, word, text] = [false, "Take care.", `${domain} lists this key, but the Ledger raises a doubt. ${r.ledger.text}`];
+      r.company = { domain, good, word, text };
+    };
+    whose.addEventListener("click", async () => {
+      const { found, wrong } = readList(list.value, rows.map((r) => r.name));
+      for (const r of rows) r.found = r.company = undefined;
+      const some = [...found].map(([at, domain]) => ({ r: rows[at], domain })), able = some.filter(({ r }) => r.key);
+      busy(true);
+      told.replaceChildren(telling);
+      if (able.length) await askLedger(able.map(({ r }) => r).filter((r) => !r.ledger), telling);
+      // Each address once from each service, a few at a time. After three failures in a row a service is left alone.
+      const known = new Map(), down = new Map();
+      const ask = (name, service) => {
+        const key = `${service[0]} ${name}`;
+        if (!known.has(key)) {
+          known.set(key, (down.get(service[0]) || 0) >= 3 ? Promise.reject(new Error(`${service[0]} does not answer`))
+            : txtAt(name, service).then((x) => { down.set(service[0], 0); return x; }, (e) => { down.set(service[0], (down.get(service[0]) || 0) + 1); throw e; }));
+          known.get(key).catch(() => {});
+        }
+        return known.get(key);
+      };
+      let next = 0;
+      await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+        while (next < able.length) {
+          const { r, domain } = able[next];
+          next += 1;
+          telling.textContent = `Asking about company ${next} of ${able.length}.`;
+          r.found = { domain, said: await listedAt(domain, r.cert.did, ask) };
+          judge(r);
+        }
+      }));
+      const count = (word) => able.filter(({ r }) => r.company.word === word).length, others = able.filter(({ r }) => !r.company.good).length;
+      const lines = [];
+      if (able.length) lines.push(`${[[count("Yes."), "listed by the company you gave"], [count("Not listed."), "from a company that lists no key, which says nothing for or against it"], [others, `${others === 1 ? "needs" : "need"} a look`]].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(", ")}.`);
+      const left = rows.filter((r) => r.key && !r.company).length;
+      if (!able.length) lines.push("No company was asked. Write its web address after a file's name.");
+      else if (left) lines.push(`${plural(left, "certificate has", "certificates have")} no company yet.`);
+      if (some.length > able.length) lines.push(`${plural(some.length - able.length, "certificate was", "certificates were")} not asked about, because ${some.length - able.length === 1 ? "it has" : "they have"} no signature that holds.`);
+      telling.textContent = lines.join(" ");
+      if (wrong.length) told.append(el("ul", { class: "err" }, ...wrong.slice(0, 20).map((w) => el("li", { text: `Line ${w.line} ${/^(type|this)/.test(w.why) ? `has an address that was not asked: ${w.why}` : w.why}.` })), ...(wrong.length > 20 ? [el("li", { text: `And ${wrong.length - 20} more lines.` })] : [])));
+      busy(false);
+      fill();
+      window.COMPANIES = { asked: able.length, wrong };
+    });
     out.push(el("div", { class: "note" }, el("h3", { text: "Whose keys are they?" }), el("p", { text: "Anyone can make a key and sign a certificate with it, under any name. Valid means that the certificate holds together, not that the Ledger issued it. Ask the Ledger before you rely on these." }),
       el("p", {}, button), el("p", { class: "muted", text: `This sends the keys to ${KEYS_NOTE}` }), answer));
+    out.push(el("div", { class: "note", id: "whose-companies" }, el("h3", { text: "Are they from the companies you know?" }),
+      el("p", { text: "A company can list its key at its own web address. Write the address after each file's name, or paste the two columns from your own list of applicants: file name, then address." }),
+      el("p", {}, el("label", { for: "companies", text: "File name and web address, one certificate a line" }), list),
+      el("p", {}, whose),
+      el("p", { class: "muted", id: "companies-note", text: `Use the addresses you already know, not those in the applications: a forger would give you their own. The addresses go to two public DNS services, dns.google and cloudflare-dns.com, which also see your IP address. So those two could learn which companies applied to you. The keys go to ${KEYS_NOTE.replace(" Nothing else is sent.", "")} File names are not sent.` }), told));
   }
   out.push(el("p", { class: "row" }, el("label", {}, only, looks), el("span", {}, el("span", { text: "Save the table: " }), saved)));
   out.push(el("div", { class: "scroll wide", tabindex: "0", role: "region", "aria-label": "The certificates" }, el("table", { class: "table found" },

@@ -163,8 +163,16 @@ if ((await fetch(`${address}/many.html`)).ok) await run("three certificates in o
   await page.waitForFunction(() => window.ASKED, null, { timeout: 60000 });
   const asked = await page.evaluate(() => window.ASKED), cells = await page.locator(".found tbody tr").allTextContents();
   want(asked.bad === 1 && asked.missed === 0 && /Yes\./.test(cells[0]) && /No\./.test(cells[2]), `${JSON.stringify(asked)}: ${cells.join(" | ")}`);
+  let companies = "";
+  if (await page.locator("#companies").count()) {
+    await page.fill("#companies", "a.json\texample.com");
+    await page.click("#ask-companies");
+    await page.waitForFunction(() => window.COMPANIES, null, { timeout: 60000 });
+    companies = `; ${await page.textContent("#companies-answer")}`;
+    want(/1 from a company that lists no key/.test(companies) && /Does example\.com list it\?Not listed\./.test(await page.textContent(".found tbody tr:first-child")), companies);
+  }
   await page.locator("#result").screenshot({ path: join(out, "many.png") });
-  return "valid, not valid, valid; the test key marked";
+  return `valid, not valid, valid; the test key marked${companies}`;
 });
 else console.log("not run: many certificates in one drop, because the address does not serve many.html yet");
 await run("every anchor of the public mirror at the page's own commit, with the Ledger's record", "/anchors.html", async (page, want) => {
