@@ -2,21 +2,22 @@
 // It presses what a visitor presses. Fails on a verdict other than valid, a policy violation, or an anchor missing
 // from the timeline. With playwright-core installed:
 //
-//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR CHANGED_DIR COMPANY_MODULE PASSKEY_DIR [chrome executable]
+//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR CHANGED_DIR COMPANY_MODULE PASSKEY_DIR WITHHELD_DIR [chrome executable]
 //
 // CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
 // document.txt, events.json), as a company would hand them over. AUTHORSHIP_PDF is a certificate PDF that carries the
 // full authorship map and the text it covers. HANDOVER_DIR holds a certificate the live Ledger issued after
 // it had replaced the key that signed the hour (certificate.json); the Ledger must know both keys. CHANGED_DIR
 // holds a test certificate and its events, changed after an earlier signature (tools/make_page_fixture.py). COMPANY_MODULE is page/company.mjs.
-// PASSKEY_DIR holds a test certificate and its events, signed with a passkey (the same tool).
+// PASSKEY_DIR holds a certificate the live Ledger issued, with its events, signed with a test passkey. WITHHELD_DIR holds
+// another, given with events in which the Ledger withholds a person's id.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { TWO_TEXTS, docx } from "./docx.mjs";
 
-const [address, out, given, authorship, handover, changed, company, passkey, chrome] = process.argv.slice(2);
+const [address, out, given, authorship, handover, changed, company, passkey, withheld, chrome] = process.argv.slice(2);
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 let failed = 0;
 async function run(name, path, act) {
@@ -147,8 +148,22 @@ await run("signed with a passkey: the passkey's own signature checked", "/#certi
   const v = await verdict(page, 120000);
   const said = await page.locator("#signing").count() ? await page.$eval("#signing", (h) => h.nextElementSibling.textContent) : "the page does not say how it was signed";
   want(v.outcome === "valid" && /^A passkey signed it\./.test(said), `outcome ${v.outcome || v.error}: ${said}`);
+  await page.click("#ask-key");
+  await page.waitForFunction(() => /^(Yes|No)/.test(document.getElementById("key-answer").textContent), null, { timeout: 60000 });
+  const key = await page.textContent("#key-answer");
+  want(/^Yes\./.test(key), `the Ledger's own key: ${key}`);
   await page.locator("#result").screenshot({ path: join(out, "passkey.png") });
-  return `${v.outcome}; ${said}`;
+  return `${v.outcome}; ${said}; ${key}`;
+});
+await run("a person's id withheld by the Ledger: not fully checked, and never called altered", "/#certificate", async (page, want) => {
+  await page.setInputFiles("#certificate", join(withheld, "certificate.json"));
+  await page.setInputFiles("#events", join(withheld, "events.json"));
+  const v = await verdict(page, 120000), chain = (v.checks || []).find((c) => c.id === "certificate.chain");
+  const why = chain ? [chain.summary, ...(chain.reasons || [])].join("; ") : "no check of the events", shown = await page.textContent("#result");
+  want(v.outcome === "indeterminate" && chain && chain.status === "not_checked" && /withholds a person's id in 1 event \(first at seq 5\)/.test(shown), `outcome ${v.outcome || v.error}: ${why}`);
+  want(!(v.checks || []).some((c) => c.status === "fail") && await page.locator("#signing").count() === 0, "a failure, or a word on how it was signed");
+  await page.locator("#result").screenshot({ path: join(out, "withheld.png") });
+  return `${v.outcome}; ${why}`;
 });
 if ((await fetch(`${address}/company.mjs`)).ok) await run("the company the reader knows: both DNS services answer, and an address with no record is no finding", "/#certificate", async (page, want) => {
   await page.setInputFiles("#certificate", join(handover, "certificate.json"));

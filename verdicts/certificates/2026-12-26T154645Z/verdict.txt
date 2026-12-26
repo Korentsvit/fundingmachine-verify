@@ -1,0 +1,33 @@
+INDETERMINATE: The certificate could not be fully checked: see the checks not run.
+Subject: certificate urn:uuid:c20352bb-973a-4815-90c8-b1837610d826 for document f9c3fe0d-a02a-4cdf-974e-12db8b2ad8ec
+
+Checks:
+  [pass] certificate.contract: contract ledger-certificate/v0.2
+  [pass] certificate.proof: signed by did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV (eddsa-jcs-2022), created 2026-12-26T15:43:55.396Z
+  [pass] certificate.scope_statement: the scope statement is present word for word
+      - as the certificate states it: This record shows how this document was written in this environment; it does not detect AI, certify originality, or prove what the author consulted elsewhere.
+  [pass] certificate.authorship_arithmetic: the authorship counts add up and every percentage follows from its counts (docs/AUTHORSHIP_MAP.md rounding)
+  [pass] certificate.signature_statement: the certificate states the meaning of its own signature and that it is not a qualified electronic signature, word for word
+      - signature_meaning: the signer confirms this record existed at this time.
+      - eidas_statement: This certificate is integrity evidence, not a qualified electronic signature under eIDAS.
+  [pass] certificate.meaning: the signature's stated meaning is authorship; no printed name is bound
+  [not_checked] certificate.file (optional): no exported file was presented
+      - the verdict is about the certificate, not about any file you hold
+  [not_checked] certificate.root_record (optional): step 4, the root record's signature, did not run: the certificate carries no hourly root yet
+      - ledger_root is null: the certificate was issued before its hour's root was signed
+  [not_checked] certificate.inclusion (optional): step 5, the sign event's inclusion, did not run: the certificate carries no hourly root yet
+      - ledger_root is null: the certificate was issued before its hour's root was signed
+  [not_checked] certificate.anchor (optional): step 6, the anchor, did not run: the certificate carries no hourly root yet
+      - ledger_root is null: the certificate was issued before its hour's root was signed
+  [not_checked] certificate.chain: the 7 events link up and end in the certificate's sign event, but could not be checked in full
+      - the ledger withholds a person's id in 1 event (first at seq 5), so its hash cannot be computed again and what is shown of it rests on the ledger's word
+
+Relied on:
+  - did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV is the tenant's signing key: the certificate names it, nothing outside it vouches for it
+
+Does not establish:
+  - that the document was written by any particular person, or that it was not written with AI assistance elsewhere
+  - that the document's content is true, original, or what its author read elsewhere
+  - anything about writing outside this environment: the record shows how the document was written in it
+
+fm-verify 0.7.0, checked at 2026-12-26T15:46:46Z
