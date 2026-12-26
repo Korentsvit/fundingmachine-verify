@@ -101,6 +101,10 @@ mark.tool_edited{text-decoration-style:dashed;text-decoration-color:var(--accent
 textarea{font:inherit;display:block;margin:.75rem 0;width:100%;min-height:8rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 .key{list-style:none;margin:.75rem 0;padding:0}
 .key li{margin:.25rem 0}
+.company{border:1px solid var(--line);border-radius:8px;padding:.25rem 1rem;margin:1rem 0}
+.company label{display:block;font-weight:600}
+.company input{font:inherit;display:block;width:100%;max-width:26rem;margin:.35rem 0;padding:.5rem .65rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.company code{overflow-wrap:anywhere}
 .note{border-left:3px solid var(--accent);padding-left:1rem}
 </style>
 </head>
@@ -170,6 +174,22 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
 <section aria-live="polite"><ol id="log"></ol></section>
 <section id="result" hidden tabindex="-1" aria-label="The result"></section>
 
+<section id="list-your-key">
+  <h2>For companies: let readers know a certificate is yours</h2>
+  <p>A certificate shows that a key signed it, not whose key it is. Add your key to your own domain's DNS records, and anyone
+    who knows your web address can see that you claim its key as yours.</p>
+  <ol>
+    <li>Check your certificate above. This page then shows the exact record for its key.</li>
+    <li>Where you manage your domain, add a record of type <code>TXT</code>, named <code>_provenance-ledger</code>, with the value
+      <code>ledger-key=did:key:...</code></li>
+    <li>When your key is replaced, add the new one as a second record and keep the first, so that earlier certificates can still be
+      checked. If a key leaks, take its record away.</li>
+  </ol>
+  <p class="note">Before you do: one key signs all your certificates. Once it is listed, anyone who holds a certificate it signed, an
+    older one too, can tell that it is yours. The record is public: anyone can read it without a
+    certificate, and taking it away does not undo what others have already seen.</p>
+</section>
+
 <section id="timeline">
   <h2>The anchors, day by day</h2>
   <p>An anchor puts one hash, standing for many, where nobody can move it in time. Each light below is one of the Provenance
@@ -205,6 +225,7 @@ import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherH
   listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
 import { KEYS_NOTE, askAbout, askKey, changesAfterSigning, enclosed, fixedAt, plural, readCertificate, prepare } from "./certificates.mjs";
 import { compare, csv } from "./compare.mjs";
+import { PREFIX, domainOf, listedAt, recordFor } from "./company.mjs";
 
 // A link to the anchors page from before this page took its address.
 const asked = new URLSearchParams(location.search).get("commit") || "";
@@ -462,6 +483,47 @@ function keyQuestion(did, issued, earlier, fixed) {
   });
   return [button, el("p", { class: "muted", text: `This sends the key above${earlier.length ? ` and the ${plural(earlier.length, "earlier key")} named under "The hourly root"` : ""} to ${KEYS_NOTE}` }), answer];
 }
+// Whether the company the reader knows lists this key at its own address. The Ledger is asked in the same press: a record can
+// outlive a leak, so the page says yes only when both do.
+function companyQuestion(did, issued, earlier, fixed) {
+  const input = el("input", { type: "text", id: "company", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "company.com", "aria-describedby": "company-note" });
+  const button = el("button", { type: "submit", class: "secondary", id: "ask-company", text: "Ask whether this company lists the key" });
+  const answer = el("div", { id: "company-answer", role: "status" });
+  const say = (ok, word, text, ...more) => answer.replaceChildren(el("p", { class: ok ? "" : "err" }, el("strong", { text: `${word} ` }), el("span", { text })), ...more);
+  const form = el("form", { class: "company", novalidate: "" }, el("p", {}, el("label", { for: "company", text: "Which company do you think sent it? Its web address:" }), input),
+    el("p", { class: "muted", id: "company-note", text: "Type the address you already know, from your own records. Do not take it from the application or the e-mail it came with: a forger would give you their own. "
+      + `The address goes to two public DNS services, dns.google and cloudflare-dns.com, and the key above${earlier.length ? ` and the ${plural(earlier.length, "earlier key")} named under "The hourly root"` : ""} to ${KEYS_NOTE.replace(" Nothing else is sent.", "")} The DNS services also see your IP address. Nothing else is sent.` }),
+    el("p", { class: "row" }, button), answer,
+    el("details", { id: "your-record" }, el("summary", { text: "Is it your own certificate? List its key" }),
+      el("p", { text: "Add this TXT record to your domain. Then anyone who knows your address can see that you claim this certificate's key as yours." }),
+      el("dl", {}, el("dt", { text: "Name" }), el("dd", {}, el("code", { text: PREFIX })), el("dt", { text: "Value" }), el("dd", {}, el("code", { text: recordFor(did) }))),
+      el("p", {}, el("a", { href: "#list-your-key", text: "What to know before you do" }))));
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    let domain;
+    try { domain = domainOf(input.value); } catch (e) { say(false, "Not asked.", `${e.message.charAt(0).toUpperCase()}${e.message.slice(1)}.`); input.focus(); return; }
+    button.disabled = true;
+    answer.replaceChildren(el("p", { text: `Asking about ${domain}.` }));
+    const found = await listedAt(domain, did);
+    const own = "Ask the company, by a way of reaching it that you already have, whether this key is its own.";
+    if (found.outcome === "unasked") say(false, "Not checked.", `What ${domain} lists could not be asked: ${found.why}. This says nothing about the certificate. Try again.`);
+    else if (found.outcome === "disagree") say(false, "Not settled.", `${found.with} shows this key at ${domain} and ${found.without} does not. A record added or taken away in the last hours can do that. Try again later.`);
+    else if (found.outcome === "other") say(false, "Not this key.", `${domain} lists ${plural(found.others, "key")}, and this certificate's is not among them. The company may have forgotten to add it, or taken it away because the key leaked, or the certificate may not be its own. ${own}`);
+    else if (found.outcome === "none") say(true, "Not listed.", `${domain} lists no key${found.unread ? " that can be read, though it has a record meant for one" : ""}. A company has to add one itself, so this says nothing for or against the certificate. ${own}`);
+    else {
+      const listed = `${domain} lists this key`;
+      try {
+        const bad = (await askAbout((d) => askKey(d), did, issued, earlier, fixed)).filter(([ok]) => !ok);
+        if (bad.length) say(false, "Take care.", `${listed}, but the Ledger raises a doubt.`, ...bad.map(([, , text]) => el("p", { class: "err", text })));
+        else say(true, "Yes.", `${listed}, and the Ledger made it. So whoever controls ${domain} today says that this certificate's key is its own. The key itself does not confirm this: an address could list another company's key. Nor does it show who that is in law, or who wrote the text.`);
+      } catch (e) {
+        say(false, "Not checked.", `${listed}, but the Ledger could not be asked whether the key has leaked: ${String(e && e.message || e)}. Try again.`);
+      }
+    }
+    button.disabled = false;
+  });
+  return form;
+}
 // How far the certificate's time rests on anyone but its issuer: said beside the outcome, because a certificate
 // younger than its anchor is valid all the same.
 function outside(verdict, cert) {
@@ -611,7 +673,7 @@ async function render(verdict, x) {
   const replaced = verdict.checks.filter((c) => /\.key_handover$/.test(c.id)).flatMap((c) => c.data.keys);
   // Only a signature that was checked ties the certificate to its key; a version this verifier does not read stops before it.
   const signed = verdict.checks.some((c) => /^(certificate\.proof|record_certificate\.signature)$/.test(c.id) && c.status === "pass");
-  if (x.cert.issuer && verdict.outcome !== "invalid" && signed) box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? keyQuestion(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n"))) : []));
+  if (x.cert.issuer && verdict.outcome !== "invalid" && signed) box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? [keyQuestion, companyQuestion].flatMap((q) => q(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n")))) : []));
   if (x.missed) box.append(el("p", { id: "missed" }, el("strong", { text: "Bitcoin could not be asked. " }), el("span", { text: `${x.missed}. ${verdict.outcome === "invalid" ? "The verdict above rests on another check, which failed." : "A check that could not be made is not a failed one: this says nothing against the certificate, unless it names a block that does not exist."} Press Check to try again, choose the other explorer alone, or give a headers file.` })));
   if (later) box.append(el("p", {}, el("strong", { text: later })));
   box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));

@@ -345,7 +345,7 @@ gives on a checkout of the same commit:
 The page must send this policy as an HTTP header:
 
 ```
-default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app https://mempool.space https://blockstream.info; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app https://mempool.space https://blockstream.info https://dns.google https://cloudflare-dns.com; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
 * `SCRIPT_HASHES` and `PAGE_STYLE_HASHES` are the hashes of the inline
@@ -772,3 +772,63 @@ A funder closes a call with hundreds of applications. This page checks up to
    "Not the Ledger's".
 6. No file, file name or hash leaves the tab. The explorers learn the block
    heights, and the Ledger, once asked, the keys.
+
+## 15. Whose certificate it is: the company's own word
+
+A certificate names a key, and the Ledger can say that it made the key
+(section 12.2). It does not say whose key it is, because an answer by company
+would show who the companies are. A funder who does not know the sender still
+has to ask. So a company can say it itself, at the one place its readers
+already know: its web address.
+
+1. **The record.** The company adds a TXT record to its own domain:
+
+   | Name | Value |
+   | --- | --- |
+   | `_provenance-ledger.company.com` | `ledger-key=did:key:z6Mk...` |
+
+   One record for each key. When a key is replaced, the new one is added and
+   the old one stays, so that earlier certificates can still be checked. A
+   leaked key's record is taken away. Any other record at the name is passed
+   over. The page shows the exact record for the certificate it checked, and
+   `/#list-your-key` explains it.
+2. **What a company gives up.** One key signs all its certificates. Once the
+   key is listed, anyone who holds one of them, an older one too, can tie it to
+   the company. The record is public and can be read without a certificate, and
+   taking it away does not undo what others have seen. The page says so before
+   the company adds it.
+3. **The address is the reader's.** The reader types it. The page never
+   suggests one from the certificate, a file or the hand-over, and says not to
+   copy it from the application: a forger would name their own. A web address
+   or an e-mail address is cut to its domain, and only a leading `www.` is
+   dropped.
+4. **Who is asked.** Nothing before the reader presses the button. Then
+   `dns.google` and `cloudflare-dns.com`, each by its JSON interface, for the
+   TXT records at that name, and the Ledger about the key. The two services
+   learn the domain and the reader's IP address, and nothing of the
+   certificate. Google is told not to pass the reader's network on
+   (`edns_client_subnet=0.0.0.0/0`).
+5. **The answers.**
+
+   | Answer | When |
+   | --- | --- |
+   | Yes | both services show this key, and the Ledger's answers about the key (section 12.2) raise no doubt |
+   | Take care | both show it, and the Ledger did not make it, records a leak, or raises another doubt |
+   | Not this key | the address lists keys, and not this one: forgotten, taken away after a leak, or not its own |
+   | Not listed | it lists none, which says nothing for or against the certificate |
+   | Not settled | only one of the two shows it |
+   | Not checked | one of the two, or the Ledger, gave no full answer |
+
+6. **What a yes means.** Whoever controls the domain today says that the key is
+   its own. The key confirms nothing back: anyone who holds a certificate of
+   another company could list that company's key at their own address, and get
+   a yes for it. The answer says so. It is also not proof of who controls the
+   domain in law, nor of who wrote the text. A later version could close the
+   gap: the holder of the key signs the domain's name, and the record carries
+   that signature.
+   The answer stands beside the verdict and never changes it.
+
+`tools/pyodide/page/company_test.mjs` holds the rules, `certificate.mjs` runs
+every answer in Chrome, and the daily live test asks both services about
+`example.com`, which lists no key. To ask without this page:
+`nslookup -type=TXT _provenance-ledger.company.com`.

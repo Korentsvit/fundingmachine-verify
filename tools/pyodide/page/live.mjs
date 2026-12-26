@@ -2,19 +2,20 @@
 // It presses what a visitor presses. Fails on a verdict other than valid, a policy violation, or an anchor missing
 // from the timeline. With playwright-core installed:
 //
-//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR CHANGED_DIR [chrome executable]
+//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR CHANGED_DIR COMPANY_MODULE [chrome executable]
 //
 // CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
 // document.txt, events.json), as a company would hand them over. AUTHORSHIP_PDF is a certificate PDF that carries the
 // full authorship map and the text it covers. HANDOVER_DIR holds a certificate the live Ledger issued after
 // it had replaced the key that signed the hour (certificate.json); the Ledger must know both keys. CHANGED_DIR
-// holds a test certificate and its events, changed after an earlier signature (tools/make_page_fixture.py).
+// holds a test certificate and its events, changed after an earlier signature (tools/make_page_fixture.py). COMPANY_MODULE is page/company.mjs.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { TWO_TEXTS, docx } from "./docx.mjs";
 
-const [address, out, given, authorship, handover, changed, chrome] = process.argv.slice(2);
+const [address, out, given, authorship, handover, changed, company, chrome] = process.argv.slice(2);
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 let failed = 0;
 async function run(name, path, act) {
@@ -129,6 +130,26 @@ await run("changed after an earlier signature: each change with its reason", "/#
   want(rows.length === 6 && /Asked, and none was given/.test(rows[3]) && /nobody was asked/.test(rows[2]) && /funder asked/.test(rows[5]), `the changes: ${rows.join(" | ")}`);
   await page.locator("#result").screenshot({ path: join(out, "changed.png") });
   return `${v.outcome}, ${rows.length} changes listed`;
+});
+{ // Both DNS services give any web page the records of a name that has some, in the shape page/company.mjs reads.
+  const { RESOLVERS } = await import(pathToFileURL(company).href), page = await browser.newPage();
+  await page.goto("https://example.com/");
+  const said = await page.evaluate((all) => Promise.all(all.map((u) => fetch(u, { headers: { Accept: "application/dns-json" } }).then((r) => r.json(), String))), RESOLVERS.map(([, address]) => address("example.com")));
+  const good = said.every((a) => a.Status === 0 && a.Answer.some((x) => x.type === 16 && /v=spf1/.test(x.data)));
+  failed += good ? 0 : 1;
+  console.log(`${good ? "ok  " : "FAIL"} both DNS services answer a web page: ${JSON.stringify(said).slice(0, 700)}`);
+  await page.close();
+}
+if ((await fetch(`${address}/company.mjs`)).ok) await run("the company the reader knows: both DNS services answer, and an address with no record is no finding", "/#certificate", async (page, want) => {
+  await page.setInputFiles("#certificate", join(handover, "certificate.json"));
+  await verdict(page, 120000);
+  await page.fill("#company", "example.com"); // reserved for examples (RFC 2606): it lists no key
+  await page.click("#ask-company");
+  await page.waitForFunction(() => /^(Yes|Not|Take care)/.test(document.getElementById("company-answer").textContent), null, { timeout: 60000 });
+  const said = await page.textContent("#company-answer");
+  want(/^Not listed\. example\.com lists no key/.test(said), said);
+  await page.locator("#result .company").screenshot({ path: join(out, "company.png") });
+  return said;
 });
 if ((await fetch(`${address}/many.html`)).ok) await run("three certificates in one drop, one of them altered, and the keys asked about", "/many.html", async (page, want) => {
   const cert = readFileSync(join(given, "certificate.json"));
