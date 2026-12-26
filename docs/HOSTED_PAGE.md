@@ -478,8 +478,10 @@ wheel SHA-256 `c115240d...`), the first release the page can run. From
 31 October 2026 it pinned v0.3.1 (commit c5180a2, wheel SHA-256
 `af5aee77...`), and from 4 November 2026 v0.4.0 (commit ff49ada, wheel
 SHA-256 `1c78ab93...`). On 25 December 2026 it pinned v0.5.0 (commit d063295,
-wheel SHA-256 `120ceb98...`), and since that evening it pins v0.6.0 (commit
-9487867, wheel SHA-256 `0897f351...`), the newest release, after its published files matched the ones its pre-release checks built. CI also builds the page with the pin, the wheel taken from the release's own
+wheel SHA-256 `120ceb98...`), and that evening v0.6.0 (commit
+9487867, wheel SHA-256 `0897f351...`). Since 26 December 2026 it pins v0.7.0
+(commit 36a4a34, wheel SHA-256 `0d6c77d0...`), the newest release, after its
+published wheel matched one built again from that commit. CI also builds the page with the pin, the wheel taken from the release's own
 address, and runs the five cases on it. For a pinned page the first case
 also requires the page to name the release by its tag, address and commit,
 to find the pinned hash in the wheel it loaded, and to give the install
@@ -672,7 +674,7 @@ map (every part must be marked), a certificate the Ledger issued across a key
 change (`verdicts/certificates/2026-12-25T2227Z`, where the Ledger must know
 both keys), a test certificate changed after an earlier signature (each change
 listed with its reason),
-three certificates in one drop, and every anchor of the mirror at the anchors page's own
+one signed with a passkey, three certificates in one drop, and every anchor of the mirror at the anchors page's own
 commit with the Ledger's record compared.
 
 ## 13. The application received, against the certified text

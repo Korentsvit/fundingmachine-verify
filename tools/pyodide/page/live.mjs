@@ -2,20 +2,21 @@
 // It presses what a visitor presses. Fails on a verdict other than valid, a policy violation, or an anchor missing
 // from the timeline. With playwright-core installed:
 //
-//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR CHANGED_DIR COMPANY_MODULE [chrome executable]
+//   node live.mjs https://verify.fundingmachine.ai OUT_DIR CERTIFICATE_DIR AUTHORSHIP_PDF HANDOVER_DIR CHANGED_DIR COMPANY_MODULE PASSKEY_DIR [chrome executable]
 //
 // CERTIFICATE_DIR holds a certificate anchored in Bitcoin with its document and its events (certificate.json,
 // document.txt, events.json), as a company would hand them over. AUTHORSHIP_PDF is a certificate PDF that carries the
 // full authorship map and the text it covers. HANDOVER_DIR holds a certificate the live Ledger issued after
 // it had replaced the key that signed the hour (certificate.json); the Ledger must know both keys. CHANGED_DIR
 // holds a test certificate and its events, changed after an earlier signature (tools/make_page_fixture.py). COMPANY_MODULE is page/company.mjs.
+// PASSKEY_DIR holds a test certificate and its events, signed with a passkey (the same tool).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright-core";
 import { TWO_TEXTS, docx } from "./docx.mjs";
 
-const [address, out, given, authorship, handover, changed, company, chrome] = process.argv.slice(2);
+const [address, out, given, authorship, handover, changed, company, passkey, chrome] = process.argv.slice(2);
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 let failed = 0;
 async function run(name, path, act) {
@@ -140,6 +141,15 @@ await run("changed after an earlier signature: each change with its reason", "/#
   console.log(`${good ? "ok  " : "FAIL"} both DNS services answer a web page: ${JSON.stringify(said).slice(0, 700)}`);
   await page.close();
 }
+await run("signed with a passkey: the passkey's own signature checked", "/#certificate", async (page, want) => {
+  await page.setInputFiles("#certificate", join(passkey, "certificate.json"));
+  await page.setInputFiles("#events", join(passkey, "events.json"));
+  const v = await verdict(page, 120000);
+  const said = await page.locator("#signing").count() ? await page.$eval("#signing", (h) => h.nextElementSibling.textContent) : "the page does not say how it was signed";
+  want(v.outcome === "valid" && /^A passkey signed it\./.test(said), `outcome ${v.outcome || v.error}: ${said}`);
+  await page.locator("#result").screenshot({ path: join(out, "passkey.png") });
+  return `${v.outcome}; ${said}`;
+});
 if ((await fetch(`${address}/company.mjs`)).ok) await run("the company the reader knows: both DNS services answer, and an address with no record is no finding", "/#certificate", async (page, want) => {
   await page.setInputFiles("#certificate", join(handover, "certificate.json"));
   await verdict(page, 120000);
