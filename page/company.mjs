@@ -60,3 +60,42 @@ export async function listedAt(domain, did, ask = txtAt) {
   const others = Math.max(...seen.map((s) => s.keys.length)), unread = Math.max(...seen.map((s) => s.unread));
   return { outcome: others ? "other" : "none", others, unread };
 }
+
+// The answer in words: whether it is no cause for a look, one word, and what it means. A listed key is not yet a yes: the
+// Ledger has to have made it too, and `doubt` is what it says when it did not.
+const keys = (n) => (n === 1 ? "1 key" : `${n} keys`);
+export function answerFor(domain, found) {
+  const own = "Ask the company, by a way of reaching it that you already have, whether this key is its own.";
+  if (found.outcome === "unasked") return [false, "Not checked.", `What ${domain} lists could not be asked: ${found.why}. This says nothing about the certificate. Try again.`];
+  if (found.outcome === "disagree") return [false, "Not settled.", `${found.with} shows this key at ${domain} and ${found.without} does not. A record added or taken away in the last hours can do that. Try again later.`];
+  if (found.outcome === "other") return [false, "Not this key.", `${domain} lists ${keys(found.others)}, and this certificate's is not among them. The company may have forgotten to add it, or taken it away because the key leaked, or the certificate may not be its own. ${own}`];
+  if (found.outcome === "none") return [true, "Not listed.", `${domain} lists no key${found.unread ? " that can be read, though it has a record meant for one" : ""}. A company has to add one itself, so this says nothing for or against the certificate. ${own}`];
+  return [true, "Yes.", `${domain} lists this key, and the Ledger made it. So whoever controls ${domain} today says that this certificate's key is its own. The key itself does not confirm this: an address could list another company's key. Nor does it show who that is in law, or who wrote the text.`];
+}
+
+// A funder's own list, pasted from a spreadsheet: one line for each certificate, its file name and the company's address.
+// `names` are the files as the page shows them. A line that could mean two files is given back, never guessed.
+const bare = (name) => name.trim().replace(/^"([^]*)"$/, "$1").replaceAll('""', '"').trim().toLowerCase();
+const short = (name) => name.split("/").at(-1).replace(/\.(pdf|json)$/, "");
+export function readList(text, names) {
+  const found = new Map(), wrong = [];
+  const all = names.map((n, at) => ({ at, full: bare(n), last: short(bare(n)) }));
+  for (const [i, line] of String(text).split(/\r\n|\r|\n/).entries()) {
+    const cut = line.includes("\t") ? line.lastIndexOf("\t") : Math.max(line.lastIndexOf(";"), line.lastIndexOf(","));
+    const name = bare(cut < 0 ? line : line.slice(0, cut)), typed = cut < 0 ? "" : line.slice(cut + 1).trim().replace(/^"(.*)"$/, "$1").trim();
+    if (!name && !typed) continue;
+    if (cut < 0 && all.some((n) => n.full === name || n.last === short(name))) continue; // a file without an address yet
+    if (cut >= 0 && !typed) continue;
+    const say = (why) => wrong.push({ line: i + 1, why });
+    if (cut < 0) { say("has no comma or tab between the file and the address"); continue; }
+    const exact = all.filter((n) => n.full === name), hits = exact.length ? exact : all.filter((n) => n.last === short(name));
+    if (!hits.length) { say("names no certificate in this table"); continue; }
+    if (hits.length > 1) { say("could mean several files of the same name. Write the name as the table shows it, or check one of them alone"); continue; }
+    let domain;
+    try { domain = domainOf(typed); } catch (e) { say(e.message); continue; }
+    const before = found.get(hits[0].at);
+    if (before !== undefined && before !== domain) { say("gives a file a second address. Neither was asked"); found.set(hits[0].at, null); continue; }
+    if (before === undefined) found.set(hits[0].at, domain);
+  }
+  return { found: new Map([...found].filter(([, d]) => d)), wrong };
+}

@@ -225,7 +225,7 @@ import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherH
   listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
 import { KEYS_NOTE, askAbout, askKey, changesAfterSigning, enclosed, fixedAt, plural, readCertificate, prepare } from "./certificates.mjs";
 import { compare, csv } from "./compare.mjs";
-import { PREFIX, domainOf, listedAt, recordFor } from "./company.mjs";
+import { PREFIX, answerFor, domainOf, listedAt, recordFor } from "./company.mjs";
 
 // A link to the anchors page from before this page took its address.
 const asked = new URLSearchParams(location.search).get("commit") || "";
@@ -517,19 +517,15 @@ function companyQuestion(did, issued, earlier, fixed) {
     button.disabled = true;
     answer.replaceChildren(el("p", { text: `Asking about ${domain}.` }));
     const found = await listedAt(domain, did);
-    const own = "Ask the company, by a way of reaching it that you already have, whether this key is its own.";
-    if (found.outcome === "unasked") say(false, "Not checked.", `What ${domain} lists could not be asked: ${found.why}. This says nothing about the certificate. Try again.`);
-    else if (found.outcome === "disagree") say(false, "Not settled.", `${found.with} shows this key at ${domain} and ${found.without} does not. A record added or taken away in the last hours can do that. Try again later.`);
-    else if (found.outcome === "other") say(false, "Not this key.", `${domain} lists ${plural(found.others, "key")}, and this certificate's is not among them. The company may have forgotten to add it, or taken it away because the key leaked, or the certificate may not be its own. ${own}`);
-    else if (found.outcome === "none") say(true, "Not listed.", `${domain} lists no key${found.unread ? " that can be read, though it has a record meant for one" : ""}. A company has to add one itself, so this says nothing for or against the certificate. ${own}`);
+    const [ok, word, text] = answerFor(domain, found);
+    if (found.outcome !== "listed") say(ok, word, text);
     else {
-      const listed = `${domain} lists this key`;
       try {
-        const bad = (await askAbout((d) => askKey(d), did, issued, earlier, fixed)).filter(([ok]) => !ok);
-        if (bad.length) say(false, "Take care.", `${listed}, but the Ledger raises a doubt.`, ...bad.map(([, , text]) => el("p", { class: "err", text })));
-        else say(true, "Yes.", `${listed}, and the Ledger made it. So whoever controls ${domain} today says that this certificate's key is its own. The key itself does not confirm this: an address could list another company's key. Nor does it show who that is in law, or who wrote the text.`);
+        const bad = (await askAbout((d) => askKey(d), did, issued, earlier, fixed)).filter(([good]) => !good);
+        if (bad.length) say(false, "Take care.", `${domain} lists this key, but the Ledger raises a doubt.`, ...bad.map(([, , doubt]) => el("p", { class: "err", text: doubt })));
+        else say(ok, word, text);
       } catch (e) {
-        say(false, "Not checked.", `${listed}, but the Ledger could not be asked whether the key has leaked: ${String(e && e.message || e)}. Try again.`);
+        say(false, "Not checked.", `${domain} lists this key, but the Ledger could not be asked whether the key has leaked: ${String(e && e.message || e)}. Try again.`);
       }
     }
     button.disabled = false;

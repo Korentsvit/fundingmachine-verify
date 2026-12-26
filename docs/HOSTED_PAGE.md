@@ -770,8 +770,18 @@ A funder closes a call with hundreds of applications. This page checks up to
    Nothing is asked before. A certificate whose key the Ledger did not make
    is no longer counted or shown as valid, here and in the CSV file: it is
    "Not the Ledger's".
-6. No file, file name or hash leaves the tab. The explorers learn the block
-   heights, and the Ledger, once asked, the keys.
+6. **The companies.** The reader can write a web address after each file's
+   name, or paste both columns from their own list of applicants, and ask in
+   one press whether each company lists its certificate's key. The rules, the
+   answers and their words are those of section 15. A line that names no file
+   here, could mean two, gives a file a second address or holds no address is
+   named and not asked. Each address is asked for once from each service, and
+   a service that fails three times in a row is left alone. "Not listed" is no
+   reason for a look. Two companies given for certificates of one key are.
+7. No file, file name or hash leaves the tab. The explorers learn the block
+   heights, the Ledger, once asked, the keys, and the two DNS services, once
+   asked, the companies' addresses: the page says that those two could learn
+   who applied.
 
 ## 15. Whose certificate it is: the company's own word
 
