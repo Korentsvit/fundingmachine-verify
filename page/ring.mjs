@@ -11,7 +11,7 @@ const svg = (tag, attrs, ...kids) => {
   return e;
 };
 const DAY = 86400000, INK = "#112037", MUTED = "#52647a", BLUE = "#184ce5", GROUND = "#f7f9fc";
-const MONTHS = ["#1f86c9", "#00857f", "#7452cb"]; // told apart by their labels as well
+const MONTHS = ["#1a75b0", "#007d78", "#7452cb"]; // told apart by their labels as well
 const dayText = (t, year) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
 const monthText = (t) => new Date(t).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
 const minuteText = (t) => `${dayText(t, true)}, ${new Date(t).toISOString().slice(11, 16)} UTC`;
@@ -130,7 +130,7 @@ export async function ring() {
       cells.append(b);
     }
     for (const n of nodes) {
-      if (n.list.length) cells.append(svg("circle", { cx: n.x, cy: n.y, r: (small ? 3 : 5) + Math.sqrt(n.list.length) * 0.5 * S, fill: "#fff", stroke: "#00857f", "stroke-width": 3 * (small ? 0.7 : 1) }));
+      if (n.list.length) cells.append(svg("circle", { cx: n.x, cy: n.y, r: (small ? 3 : 5) + Math.sqrt(n.list.length) * 0.5 * S, fill: "#fff", stroke: "#007d78", "stroke-width": 3 * (small ? 0.7 : 1) }));
       if (n.h % 6 === 0) {
         const [x, y] = at(clock(n.h), NODE - (n.h % 12 ? 34 : 24) * (small ? 0.85 : 1));
         names.append(svg("rect", { x: x - font * 1.45, y: y - font * 0.75, width: font * 2.9, height: font * 1.5, rx: 3, fill: GROUND, opacity: 0.86 }), word(x, y + font * 0.36, `${String(n.h).padStart(2, "0")}:00`, { "text-anchor": "middle", "font-weight": 560 }));
@@ -257,9 +257,9 @@ export async function ring() {
   $("legend").append(key(dot({ fill: MONTHS[1] }), "Anchor of records"), key(svg("path", { d: "M11 1L16 6L11 11L6 6Z", fill: INK }), "Hour certificates rest on"),
     ...(lights.some((a) => a.b === null) ? [key(dot({ r: 3.4, fill: GROUND, stroke: MONTHS[1], "stroke-width": 1.6 }), "No Bitcoin block yet")] : []),
     key(dot({ r: 3.4, fill: "#fff", stroke: MONTHS[1], "stroke-width": 2.6 }), "Hour its block was made, UTC"),
-    key(svg("rect", { x: 9, y: 1, width: 4, height: 10, fill: MONTHS[1] }), "Longest wait that day"), el("a", { href: $("fig-note") ? "#fig-note" : "./#fig-note", text: "How to read" }));
+    key(svg("rect", { x: 9, y: 1, width: 4, height: 10, fill: MONTHS[1] }), "Longest wait that day"), el("a", { href: "#fig-note", text: "How to read" }));
 
-  if ($("fig-note")) note();
+  note();
   function note() {
     const records = ofKind("records"), hours = ofKind("hour");
     const waits = records.filter((a) => a.wait !== null).map((a) => a.wait).sort((a, b) => a - b);
@@ -280,8 +280,8 @@ export async function ring() {
         + "the hour closed. A block's time is the one its miner wrote in its header, which can be off by up to about two hours, so a wait is a guide and not a measurement." }),
       el("p", {}, el("span", { text: "Where it comes from: " }),
         el("a", { href: `https://github.com/Korentsvit/fundingmachine-verify/tree/main/verdicts/ledger-anchors/${record.verdict}`, text: `the verdict filed on ${dayText(filed, true)}` }),
-        el("span", { text: `, on the mirror at ${record.commit.slice(0, 12)}. That verdict checked every anchor of records. The certificate hours are as the Ledger lists them: checking a certificate above is what checks its hour. ` }),
-        el("a", { href: "anchors.html", text: "Check every anchor of records yourself" }), el("span", { text: "." })));
+        el("span", { text: `, on the mirror at ${record.commit.slice(0, 12)}. That verdict checked every anchor of records. The certificate hours are as the Ledger lists them: checking a certificate is what checks its hour. ` }),
+        ...($("certificate") ? [el("a", { href: "anchors.html", text: "Check every anchor of records yourself" }), el("span", { text: "." })] : [])));
     $("fig-table").addEventListener("toggle", () => {
       const list = $("fig-table").querySelector(".scroll");
       if (list.firstChild) return;

@@ -109,6 +109,11 @@ await run("a certificate with no root yet: valid, and plain that nothing outside
   r = await check(page);
   want(r.v.outcome === "invalid" && r.steps[0] === "fails", `another document: ${r.v.outcome || r.v.error}, steps ${r.steps.join(" ")}`);
 });
+// The figure's line passes the middle exactly where the table says what fixes the file's time.
+const flowAgrees = async (page, want) => {
+  const rows = await page.evaluate(() => window.RESULTS.map((r, i) => [r.time ? 2 : 1, (document.querySelector(`#flow [data-file="${i}"]`)?.getAttribute("d").match(/C/g) || []).length]));
+  want(rows.length > 0 && rows.every(([said, drawn]) => said === drawn), `the figure and the table differ on what fixes the time: ${JSON.stringify(rows)}`);
+};
 // Whether the pinned release reads a map: the page offers the file, inside its closed list of more files, only then.
 const readsMap = (page) => page.evaluate(() => !document.getElementById("drop-authorship").hidden);
 const map_case = (...p) => fixture("certificate", "authorship-map-valid", ...p);
@@ -455,6 +460,7 @@ for (const down of [["blockstream.info"], ["mempool.space", "blockstream.info"]]
   await readyMany(page);
   const m = (await checkMany(page, [file("a.pdf", readFileSync(join(site, "example-certificate.pdf")))])).rows[0];
   want(m.word === "Could not be settled" && m.time === "Time-stamping authorities", JSON.stringify(m));
+  await flowAgrees(page, want); // not settled, and its time is still said: its line goes through the middle
 }, { alter: { down } });
 await run("a whole call in one drop: a verdict for each, and what only shows across them", async ({ page, want, asked }) => {
   await readyMany(page);
@@ -466,6 +472,7 @@ await run("a whole call in one drop: a verdict for each, and what only shows acr
     file("06 altered.json", cert_of("tampered-after-signing")), file("07 other record.json", cert_of("valid-not-anchored")), file("08 same text.json", cert_of("authorship-map-text-written-otherwise")),
     file("09 plain.pdf", readFileSync(fixture("certificate", "pdf-no-attachment", "certificate.pdf"))), file("10 newer.json", cert_of("unknown-version")), file("notes.txt", Buffer.from("notes"))]);
   const word = r.rows.map((x) => `${x.name.slice(0, 2)} ${x.word}`).join("; ");
+  await flowAgrees(page, want);
   want(word === "01 Valid; 02 Valid; 03 Could not be read; 04 Valid; 05 Valid; 06 Not valid; 07 Valid; 08 Valid; 09 Not a certificate; 10 Could not be settled", word);
   want(r.sum === "6 valid, 1 not valid, 1 could not be settled, 2 not read as a certificate.", r.sum);
   const row = (n) => r.rows.find((x) => x.name.startsWith(n)), flags = (n) => row(n).flags.join(" ");

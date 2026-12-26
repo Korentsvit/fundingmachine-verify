@@ -15,7 +15,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font:440 16px/1.55 "Mona Sans
 .site nav a[aria-current]{color:var(--accent);border-bottom-color:var(--accent)}
 .site .pilot{background:var(--fg);border-radius:7px;color:#fff;padding:11px 17px;font-size:14px;font-weight:540;white-space:nowrap}
 .site .pilot:hover{background:var(--accent);color:#fff}
-.wrap{width:min(100% - 2*var(--gutter),1180px);margin:0 auto}
+.wrap{width:min(100% - 2*var(--gutter),1540px);margin:0 auto}
 .stage{width:min(100% - 2*var(--gutter),1540px);margin:0 auto;display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);gap:clamp(20px,3vw,56px);align-items:center;min-height:min(840px,calc(100svh - 74px))}
 .stage>*{min-width:0}
 .stage.top{align-items:start;padding:clamp(28px,4vw,56px) 0}
@@ -92,6 +92,8 @@ iframe{width:100%;height:32rem;border:1px solid var(--line);border-radius:7px;ba
 @keyframes drawn{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 .ring.first .thread{stroke-dasharray:1;animation:drawn 1.5s ease-out both}
 .ruler{border-block:1px solid var(--line);background:#fff;padding:16px max(var(--gutter),calc((100% - 1540px)/2));display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(18px,3vw,56px);align-items:center}
+#fig-note{columns:2;column-gap:clamp(24px,4vw,64px)}#fig-note h2{column-span:all}#fig-note p{max-width:none;break-inside:avoid}
+@media (max-width:900px){#fig-note{columns:1}}
 .clock{display:flex;align-items:center;gap:14px}
 .clock strong{display:block;font-size:28px;line-height:1.1;font-weight:540;letter-spacing:-.045em;white-space:nowrap;min-width:5.1em}
 .clock span{font-size:13px;color:var(--muted)}

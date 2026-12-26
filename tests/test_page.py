@@ -148,6 +148,9 @@ def test_every_page_wears_the_one_look():
 def test_the_figures_draw_only_what_they_are_given():
     """The ring reads the site's own anchors.json and nothing else; the flow asks for nothing, and says when it is empty."""
     assert re.findall(r"(?<![.\w])get\((.*?)\)", SCRIPTS["ring.mjs"]) == ["site.anchors_file"]
+    # Under the ring, wherever it stands: what the numbers count, where they come from, and the table its label promises.
+    for name in ("index.html", "anchors.html"):
+        assert 'id="fig-note"><h2>What these numbers count</h2>' in PAGES[name] and 'id="fig-table"' in PAGES[name]
     assert not re.search(r"\b(?:get|fetch)\(", SCRIPTS["flow.mjs"]) and "No file has been checked yet." in SCRIPTS["flow.mjs"]
 
 

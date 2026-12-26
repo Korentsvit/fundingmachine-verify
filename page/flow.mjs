@@ -22,13 +22,13 @@ export function flow(box, read) {
     const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": total ? `${rows.length} of ${total} files checked. The table below says the same.` : "No file has been checked yet." });
     const word = (x, y, text, more = {}) => svg("text", { x, y, fill: MUTED, "font-size": font, ...more }, text);
     [["Your files", total], ["What fixes the time", null], ["Answer", null]].forEach(([name, count], i) => root.append(
-      word(X[i], 24, count ? `${count.toLocaleString("en-GB")} ${count === 1 ? "file" : "files"}` : name, { fill: [ "#1f86c9", "#7452cb", "#007d78"][i], "font-weight": 620, "text-anchor": i || small ? (i === 2 && small ? "start" : i ? "middle" : "start") : "middle" }),
+      word(X[i], 24, count ? `${count.toLocaleString("en-GB")} ${count === 1 ? "file" : "files"}` : name, { fill: [ "#1a75b0", "#7452cb", "#007d78"][i], "font-weight": 620, "text-anchor": i || small ? (i === 2 && small ? "start" : i ? "middle" : "start") : "middle" }),
       svg("line", { x1: X[i], x2: X[i], y1: top - 12, y2: H - foot + 6, stroke: "#d5dfe9" })));
     // Each group stands in its own band. Within it a file keeps its place, so that lines cross as little as they can.
     const band = (list, k) => { const h = space / list.length; return [top + k * h, h]; };
     const place = (list, k, i, of) => { const [y, h] = band(list, k); return y + h * 0.5 + (of > 1 ? (i / (of - 1) - 0.5) * Math.min(h * 0.62, of * 7) : 0); };
     const lines = svg("g", { fill: "none" }), dots = svg("g", {}), names = svg("g", {});
-    for (let i = 0; i < n; i++) dots.append(svg("circle", { cx: X[0], cy: y0(i), r: Math.max(1.4, Math.min(4, (space / n) * 0.36)), fill: total ? "#1f86c9" : "#fff", stroke: total ? "none" : "#b4c4d8" }));
+    for (let i = 0; i < n; i++) dots.append(svg("circle", { cx: X[0], cy: y0(i), r: Math.max(1.4, Math.min(4, (space / n) * 0.36)), fill: total ? "#1a75b0" : "#fff", stroke: total ? "none" : "#b4c4d8" }));
     const inTime = TIMES.map(([t]) => rows.filter((r) => r.outcome !== "unread" && r.time === t));
     const inAnswer = ANSWERS.map(([o]) => rows.filter((r) => r.outcome === o));
     rows.forEach((r, i) => {
@@ -63,7 +63,7 @@ export function flow(box, read) {
     });
     box.replaceChildren(root);
     read.replaceChildren(...(near ? [el("strong", { text: near.name }), el("span", { text: `: ${near.word}.${near.time ? ` Time: ${near.time.charAt(0).toLowerCase() === "b" ? near.time : near.time.toLowerCase()}.` : ""}` })]
-      : [el("span", { text: total ? rows.length ? "Point at a file on the left to follow it. A line that skips the middle was not valid or not settled, so nothing is said of its time." : "Press Check to begin." : NOTHING })]));
+      : [el("span", { text: total ? rows.length ? "Point at a file on the left to follow it. Where a line skips the middle, the file is not valid, or it or its signature could not be read, so nothing is said of its time." : "Press Check to begin." : NOTHING })]));
   }
   draw();
   let seen = box.clientWidth;

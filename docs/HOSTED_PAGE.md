@@ -762,8 +762,8 @@ A funder closes a call with hundreds of applications. This page checks up to
    The files are checked one after another and the reader can stop.
    Beside the form each file is one line (`page/flow.mjs`), from the file to
    what fixes its time to the answer. It repeats the table and adds nothing;
-   a file that is not valid or not settled passes the middle by, because
-   nothing is said of its time.
+   a file that is not valid, or that could not be read, or whose signature
+   could not be, passes the middle by, because nothing is said of its time.
 3. **What only shows across the files** is the page's own work and no
    verdict: the same file twice; the same certificate in another form or
    issued again; two certificates for the same text or the same writing
