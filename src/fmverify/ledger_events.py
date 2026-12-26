@@ -53,6 +53,7 @@ CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02, CONTRACT_V03)
 CHANGE_REASONS = ("correction", "clarification", "reviewer_request", "funder_request", "new_evidence", "formatting", "other", "not_stated")
 REASONED = {"edit.insert", "edit.delete", "edit.replace", "edit.move", "import.paste", "tool.generate", "tool.edit", "evidence.bind",
             "evidence.unbind", "capture.resync"}  # the events that change the text or its evidence
+WITHHELD_PLACES = ("actor.id", "payload.accepted_by")  # where an event names a person
 UNATTRIBUTED = "person:unattributed"
 MEANINGS = ("authorship", "review", "approval", "responsibility")
 MAX_RESYNC_ENTRIES = 10000
@@ -98,6 +99,11 @@ class SchemaError(ValueError):
 class UnknownContract(SchemaError):
     """An event names a contract version this verifier does not read: the
     chain cannot be checked past it, which is not a contradiction."""
+
+
+class UnknownWithholding(UnknownContract):
+    """Something is withheld in a place this verifier does not know: the
+    same, for another reason."""
 
 
 def _fail(where: str, why: str):
@@ -500,7 +506,13 @@ class ChainResult:
     seq: int | None = None
     code: str | None = None
     message: str | None = None
-    unknown_contract: bool = False
+    unknown_contract: bool = False  # it names something this verifier does not read: a version, or a place where something is withheld
+    unknown_place: bool = False  # of those, the second
+
+    @property
+    def unknown(self) -> str:
+        return ("has something withheld in a place this verifier does not know" if self.unknown_place else
+                "names a contract version this verifier does not read")
 
     @property
     def unread(self) -> str | None:
@@ -508,7 +520,7 @@ class ChainResult:
         contradiction: every caller asks this before it calls a chain broken."""
         if self.code == "withheld":
             return self.message
-        return f"the event at seq {self.seq} names a contract version this verifier does not read" if self.unknown_contract else None
+        return f"the event at seq {self.seq} {self.unknown}" if self.unknown_contract else None
 
     @property
     def head(self) -> str | None:
@@ -742,10 +754,18 @@ def _served(ev: Any) -> tuple[Any, str | None]:
         return ev, None
     w = _obj(ev["withheld"], "withheld", ("members", "event_hash"))
     _str(w["event_hash"], "hash", "withheld.event_hash")
-    if w["members"] != ["actor.id"]:
-        raise UnknownContract(f"withheld.members: {w['members']!r} is not a place this verifier knows something may be withheld")
-    actor = ev.get("actor")
-    _str(actor.get("id") if isinstance(actor, dict) else None, "withheld_mark", "actor.id")
+    members = w["members"]
+    if not isinstance(members, list) or not members or not all(isinstance(m, str) for m in members) or len(set(members)) != len(members):
+        _fail("withheld.members", "is not a list of different places")
+    unknown = [m for m in members if m not in WITHHELD_PLACES]
+    if unknown:
+        raise UnknownWithholding(f"withheld.members: {', '.join(unknown)[:200]} is not a place where this verifier knows an id may be withheld")
+    for place in WITHHELD_PLACES:
+        part, name = place.split(".")
+        held = ev.get(part).get(name) if isinstance(ev.get(part), dict) else None
+        marked = isinstance(held, str) and _RE["withheld_mark"].match(held) is not None
+        if marked != (place in members):
+            _fail(place, "holds a mark that withheld.members does not name" if marked else "is named as withheld and holds no mark")
     return {k: v for k, v in ev.items() if k != "withheld"}, w["event_hash"]
 
 
@@ -763,7 +783,7 @@ def validate_chain(events: list) -> ChainResult:
             check_schema(ev)
         except SchemaError as exc:
             return ChainResult(False, i, st, i, ev.get("seq") if isinstance(ev, dict) else None, "schema", str(exc),
-                               unknown_contract=isinstance(exc, UnknownContract))
+                               unknown_contract=isinstance(exc, UnknownContract), unknown_place=isinstance(exc, UnknownWithholding))
         try:
             _apply(st, ev, i, prev, given)
         except ChainError as exc:
@@ -778,7 +798,7 @@ def validate_chain(events: list) -> ChainResult:
     if st.withheld:
         n = len(st.withheld)
         return ChainResult(False, len(events), st, st.withheld[0] - 1, st.withheld[0], "withheld",
-                           f"the ledger withholds who acted in {n} event{'s' if n > 1 else ''} (first at seq {st.withheld[0]}), so "
+                           f"the ledger withholds a person's id in {n} event{'s' if n > 1 else ''} (first at seq {st.withheld[0]}), so "
                            f"{'their hashes' if n > 1 else 'its hash'} cannot be computed again and what is shown of "
                            f"{'them' if n > 1 else 'it'} rests on the ledger's word"
                            + (f"; the passkey's signature at seq {', '.join(map(str, st.unchecked_passkeys))} could not be compared with its event"
@@ -875,7 +895,7 @@ def _verify_chain(events: list, subject: str | None = None, checked_at: str | No
                         data={"code": "withheld", "index": result.index, "withheld": result.state.withheld, "head": result.head})]
     elif result.unknown_contract:
         checks = [Check("chain.rules", Status.NOT_CHECKED,
-                        f"event {result.index} (seq {result.seq}) names a contract version this verifier does not read; "
+                        f"event {result.index} (seq {result.seq}) {result.unknown}; "
                         f"the {result.index} events before it follow the chain rules",
                         reasons=[result.message or result.code, "a later verifier may read it: this is not a contradiction"],
                         data={"code": result.code, "index": result.index, "unknown_contract": True})]
@@ -890,9 +910,8 @@ def _verify_chain(events: list, subject: str | None = None, checked_at: str | No
         Outcome.VALID: f"The {result.count} events form a {named} chain that follows every chain rule, ending in {result.head}.",
         Outcome.INVALID: f"The chain breaks the rule '{result.code}' at event {result.index} (seq {result.seq}).",
         Outcome.INDETERMINATE: ("No events were given, so there is no chain to check." if result.code == "empty" else
-                                f"The chain could not be checked past event {result.index}: it names a contract version "
-                                "this verifier does not read." if result.unknown_contract else
+                                f"The chain could not be checked past event {result.index}: it {result.unknown}." if result.unknown_contract else
                                 "The chain breaks no rule, but it could not be checked in full: "
-                                "the ledger withholds who acted in part of it." if result.code == "withheld" else "The chain could not be checked."),
+                                "the ledger withholds a person's id in part of it." if result.code == "withheld" else "The chain could not be checked."),
     }
     return make_verdict("event-chain", subject, checks, statements, limits, checked_at)

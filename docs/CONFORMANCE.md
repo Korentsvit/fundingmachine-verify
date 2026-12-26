@@ -36,7 +36,7 @@ directly.
 `fm-verify conformance-case KIND CASE_DIR` is the reference for this
 contract: this verifier, one case at a time, printing its verdict as JSON.
 Run as an outside program, it conforms on every case with `--check-ids`; a
-command answering `valid` to everything conforms on 72 of the 329 cases.
+command answering `valid` to everything conforms on 72 of the 330 cases.
 
 ## Layout
 
@@ -90,7 +90,7 @@ Check ids are this verifier's; another implementation is asked to match
 
 ## What the cases cover
 
-329 cases, on 26 December 2026:
+330 cases, on 26 December 2026:
 
 * OpenTimestamps (12): a real mainnet proof (sparse headers, a header chain,
   no headers, the wrong file, a forged header) and regtest proofs (valid,
@@ -157,7 +157,7 @@ Check ids are this verifier's; another implementation is asked to match
   of the signing key (with its entry in `submission-index/v0.2`) and two; the
   handover missing, signed by the new key, by a leaked key, or inside the
   hour; and a v0.1 certificate carrying one.
-* Event chains (55, `ledger-event/v0` to `v0.3`): valid, tampered, back-dated
+* Event chains (56, `ledger-event/v0` to `v0.3`): valid, tampered, back-dated
   (one event, and the whole chain consistently, which the chain alone cannot
   detect), re-ordered (plainly, and re-signed), dropped, after close, wrong
   key, text in a payload, no events at all; a `capture.resync` (valid, not
@@ -169,8 +169,8 @@ Check ids are this verifier's; another implementation is asked to match
   rightly and changed); for v0.3, what the signer executed to sign (valid,
   with two components, with one later in the session, with nothing recorded and with a passkey; thirteen
   ways it can be missing, too little, or a passkey's signature that does not
-  hold); an actor's id withheld by the ledger (indeterminate; with another
-  hash; without the mark);
+  hold); a person's id withheld by the ledger (the actor's, and who accepted a
+  tool's text, both indeterminate; with another hash; without the mark);
   and nine rule pairs, `pair-FIRST-over-SECOND` (below).
 * The Provenance Ledger suite's rule pairs (88, `chain/ledger-pair/*`), its
   own fixture files, run as chain cases (below).

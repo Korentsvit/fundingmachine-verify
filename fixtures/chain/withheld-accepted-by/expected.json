@@ -1,0 +1,7 @@
+{
+ "description": "The ledger withholds who accepted a tool's text, in a chain of v0.1 and v0.2",
+ "outcome": "indeterminate",
+ "since": "0.7.0",
+ "index": 9,
+ "code": "withheld"
+}

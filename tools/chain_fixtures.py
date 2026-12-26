@@ -386,7 +386,9 @@ def v03_chain() -> Writer:
 
 
 def withhold(ev: dict) -> dict:
-    """An event as the ledger serves it once its actor's id is withheld."""
+    """An event as the ledger serves it once a person's id is withheld: the actor's, or in a tool's event that of whoever accepted it."""
+    if ev["actor"]["kind"] == "tool":
+        return {**ev, "payload": {**ev["payload"], "accepted_by": "withheld:1"}, "withheld": {"members": ["payload.accepted_by"], "event_hash": event_hash(ev)}}
     return {**ev, "actor": {**ev["actor"], "id": "withheld:1"}, "withheld": {"members": ["actor.id"], "event_hash": event_hash(ev)}}
 
 
@@ -633,6 +635,9 @@ def build(fix: Path) -> Writer:
     kept = [withhold(e) if i in (1, pk) else e for i, e in enumerate(v3.events)]
     v01_case("withheld-actor", v3, {"description": "The ledger withholds who acted in two events and gives their hashes: the chain links up, but could not be checked in full",
                                     "outcome": "indeterminate", "since": "0.7.0", "index": 1, "code": "withheld"}, evs=kept)
+    tool = at["tool.edit"]
+    v01_case("withheld-accepted-by", v2, {"description": "The ledger withholds who accepted a tool's text, in a chain of v0.1 and v0.2", "outcome": "indeterminate",
+                                          "since": "0.7.0", "index": tool, "code": "withheld"}, evs=[withhold(e) if i == tool else e for i, e in enumerate(v2.events)])
     wrong = copy.deepcopy(kept)
     wrong[1]["withheld"]["event_hash"] = "ab" * 32
     v01_case("withheld-another-hash", v3, {"description": "A withheld event given with a hash that its session's key did not sign", "outcome": "invalid", "since": "0.7.0",

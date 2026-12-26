@@ -119,12 +119,35 @@ def test_withholding_does_not_hide_a_change():
     assert v.outcome is Outcome.INVALID and by["certificate.chain"].status is Status.FAIL
 
 
-@pytest.mark.parametrize("members", [["actor.id", "payload.accepted_by"], ["type"], [], None, "actor.id"])
-def test_a_part_withheld_elsewhere_is_not_read(members):
+@pytest.mark.parametrize("members", [["type"], ["actor.id", "payload.to"]])
+def test_a_part_withheld_in_a_place_not_known_is_not_read_and_the_reason_is_right(members):
     events = withheld(page_events(), 1)
     events[1]["withheld"]["members"] = members
     r = ledger_events.validate_chain(events)
-    assert not r.ok and r.unread
+    assert not r.ok and r.unread == "the event at seq 2 has something withheld in a place this verifier does not know"
+    v = ledger_events.verify(events)
+    said = json.dumps(v.to_dict())
+    assert v.outcome is Outcome.INDETERMINATE and "in a place this verifier does not know" in v.statement and "contract version" not in said
+
+
+@pytest.mark.parametrize("members", [[], None, "actor.id", ["payload.accepted_by"], ["actor.id", "payload.accepted_by"], ["actor.id", "actor.id"], [1]])
+def test_the_places_named_are_exactly_where_marks_stand(members):
+    events = withheld(page_events(), 1)
+    events[1]["withheld"]["members"] = members
+    r = ledger_events.validate_chain(events)
+    assert (r.ok, r.code, r.unread) == (False, "schema", None)
+
+
+def test_who_accepted_a_tools_text_can_be_withheld_too():
+    events = chain("v02-reasons-valid")
+    at = next(i for i, e in enumerate(events) if e["type"] == "tool.edit")
+    r = ledger_events.validate_chain(withheld(events, at))
+    assert (r.code, r.state.withheld, r.head) == ("withheld", [at + 1], ledger_events.validate_chain(events).head)
+    both = copy.deepcopy(withheld(events, at))
+    both[at]["actor"]["id"] = "withheld:2"
+    assert ledger_events.validate_chain(both).code == "schema"  # a mark whose place is not named
+    both[at]["withheld"]["members"] = ["actor.id", "payload.accepted_by"]
+    assert ledger_events.validate_chain(both).code == "withheld"
 
 
 def test_later_events_that_are_withheld_or_unread_do_not_break_the_certificate():

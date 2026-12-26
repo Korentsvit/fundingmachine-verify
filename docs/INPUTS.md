@@ -105,7 +105,7 @@ fundingmachine-ledger, and read by this verifier from those documents:
   capture client's word (`certificate.signing`). A chain
   may mix versions; each event is checked against its own. An event naming
   another version stops the check, indeterminate. So does an event served with
-  the actor's id withheld (the Ledger's `docs/EVENT_STORE.md`, Withholding,
+  a person's id withheld (the Ledger's `docs/EVENT_STORE.md`, Withholding,
   same pull request): the hash given for it must link and be signed, but what
   is shown of it cannot be tied to that hash, so the chain is neither passed
   nor called altered (`withheld`). With `--disclosure`, the
