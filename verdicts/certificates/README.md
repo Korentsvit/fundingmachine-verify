@@ -25,7 +25,7 @@ and its verdict is committed here:
 | [2026-12-25 03:02](2026-12-25T0302Z) | `ledger-certificate/v0.1` | `urn:uuid:f60cfa60-a6f9-4e97-9e3e-1bacf0db980d`, block 981490 | valid |
 | [2026-12-25 22:27](2026-12-25T2227Z) | `ledger-certificate/v0.3` | `urn:uuid:4bc1c885-01d8-4d97-986d-22ab40bf8fee`, signed across a key change, waiting for Bitcoin | valid |
 | [2026-12-26 15:46:44](2026-12-26T154644Z) | `ledger-certificate/v0.2` | `urn:uuid:20bf9bf1-5aed-4d5d-a64e-b8cd26d42085`, signed with a passkey, not yet in an hourly root | valid |
-| [2026-12-26 15:46:45](2026-12-26T154645Z) | `ledger-certificate/v0.2` | `urn:uuid:c20352bb-973a-4815-90c8-b1837610d826`, given with events that hold a withheld id | could not be fully checked |
+| [2026-12-26 15:46:45](2026-12-26T154645Z) | `ledger-certificate/v0.2` | `urn:uuid:c20352bb-973a-4815-90c8-b1837610d826`, given with events that hold a withheld id | indeterminate |
 
 Each verdict is a directory named by the UTC time it was checked (to the
 minute, or to the second where two verdicts share a minute), holding:

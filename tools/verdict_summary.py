@@ -36,6 +36,8 @@ def again(row: dict, roots: list[str]) -> str | None:
     cmd = [sys.executable, "-m", "fmverify.cli", COMMANDS[kind], str(d if kind == "record-certificate" else target)]
     if (d / "headers.txt").is_file():
         cmd += ["--headers", str(d / "headers.txt")]
+    if (d / "events.json").is_file():  # a withheld id shows only in the events
+        cmd += ["--events", str(d / "events.json")]
     for r in roots:
         cmd += ["--roots", r]
     done = subprocess.run([*cmd, "--json"], capture_output=True, text=True, check=False)
