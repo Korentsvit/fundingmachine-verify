@@ -1,0 +1,7 @@
+{
+ "description": "Signed under v0.3 with an identification code and a password, again in the same session with the password, and in a new session with nothing recorded and then with a passkey that signed the event itself",
+ "outcome": "valid",
+ "since": "0.7.0",
+ "head": "0ae1ab626657ff395f7cad1378447eac7412c8297ec13c622df5cf2e8dbfd5d7",
+ "events": 9
+}

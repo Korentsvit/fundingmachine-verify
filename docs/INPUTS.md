@@ -94,9 +94,21 @@ fundingmachine-ledger, and read by this verifier from those documents:
   addition `ledger-event/v0.2` (Version 0.2, on the Ledger's main since
   25 December 2026, `4571580c`) adds `change_reason`, a code and the keyed hash
   of an explanation: a v0.2 event that changes the text or its evidence after
-  a `sign` event must carry one (`change_reason_missing`). A chain
+  a `sign` event must carry one (`change_reason_missing`). Its addition
+  `ledger-event/v0.3` (Version 0.3 and Authentication at signing, read on
+  26 December 2026 from the Ledger's pull request 190) has a `sign` event state
+  its `meaning` and, in `authn`, what the signer executed to sign
+  (`signing_components_missing`). A passkey's signature is checked: its
+  challenge must be this event's own hash, it must belong to the site the
+  browser names or to a domain above it, and its ECDSA P-256 signature must
+  verify (`signing_evidence_invalid`). `authn` null means nothing was recorded. Any other component is reported as the
+  capture client's word (`certificate.signing`). A chain
   may mix versions; each event is checked against its own. An event naming
-  another version stops the check, indeterminate. With `--disclosure`, the
+  another version stops the check, indeterminate. So does an event served with
+  the actor's id withheld (the Ledger's `docs/EVENT_STORE.md`, Withholding,
+  same pull request): the hash given for it must link and be signed, but what
+  is shown of it cannot be tied to that hash, so the chain is neither passed
+  nor called altered (`withheld`). With `--disclosure`, the
   journal's resync texts, quotations, declaration and signer's name are
   checked against their hashes as well.
 * Acceptance records (`ledger-acceptance/v0`, `docs/ANCHORING.md`,

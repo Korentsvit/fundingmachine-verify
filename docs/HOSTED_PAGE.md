@@ -832,3 +832,13 @@ already know: its web address.
 every answer in Chrome, and the daily live test asks both services about
 `example.com`, which lists no key. To ask without this page:
 `nslookup -type=TXT _provenance-ledger.company.com`.
+
+## 16. How it was signed
+
+With the events, the page says how the certificate's signature was made
+(`ledger-event/v0.3`, `certificate.signing`, read since v0.7.0). A passkey's
+own signature is checked over the very sign event, and the page adds that it
+does not show which person holds the passkey. Anything else is shown as what
+the writing program reports. The website the browser names is repeated and not
+judged. An event in which the Ledger withholds a person's id leaves the answer
+at "could not be checked": what is shown of it rests on the Ledger's word.

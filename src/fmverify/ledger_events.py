@@ -1,4 +1,4 @@
-"""Provenance Ledger event chains (ledger-event/v0, v0.1 and v0.2) and authorship
+"""Provenance Ledger event chains (ledger-event/v0 to v0.3) and authorship
 maps (authorship-map/v0), checked from the chain alone.
 
 Written from the Provenance Ledger session's docs/EVENT_CONTRACT.md,
@@ -12,12 +12,20 @@ yet its main): ``capture.resync`` for changes made while capture was off,
 and ``signer_name_hash``; the reserved actor ``person:unattributed`` never
 signs. v0.2 is a second addition (read 25 December 2026, the Ledger's main at
 4571580c): ``change_reason`` on an event that changes the text or
-its evidence, required once the document is signed. A chain may mix versions; each event is checked against its own
+its evidence, required once the document is signed. v0.3 is a third (read 26
+December 2026, the Ledger's pull request 190): a ``sign`` states its meaning
+and what the signer executed to sign (signing_authn.py). A chain may mix versions; each event is checked against its own
 version, and its signature names that version.
 
 ``validate_chain`` applies the contract's chain rules in the contract's
 order and stops at the first failure, with the contract's code.
 ``authorship_map`` builds the map of the state after a given event.
+
+The Ledger may serve an event with a mark such as ``withheld:1`` in place of
+an actor's id, and the hash of the event as written in a member ``withheld``
+(its docs/EVENT_STORE.md, Withholding). The hash can then not be computed, so
+nothing ties what is shown of that event to what was signed. Such a chain is
+checked as far as it goes and is neither passed nor called altered.
 """
 
 from __future__ import annotations
@@ -33,14 +41,15 @@ from typing import Any
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from . import jcs
+from . import jcs, signing_authn
 from .base58 import EncodingError, b64url_decode
 from .hashes import sha256
 
 CONTRACT = "ledger-event/v0"
 CONTRACT_V01 = "ledger-event/v0.1"
 CONTRACT_V02 = "ledger-event/v0.2"
-CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02)
+CONTRACT_V03 = "ledger-event/v0.3"
+CONTRACTS = (CONTRACT, CONTRACT_V01, CONTRACT_V02, CONTRACT_V03)
 CHANGE_REASONS = ("correction", "clarification", "reviewer_request", "funder_request", "new_evidence", "formatting", "other", "not_stated")
 REASONED = {"edit.insert", "edit.delete", "edit.replace", "edit.move", "import.paste", "tool.generate", "tool.edit", "evidence.bind",
             "evidence.unbind", "capture.resync"}  # the events that change the text or its evidence
@@ -72,6 +81,12 @@ _RE = {
     "licence": re.compile(r"^(unknown|LicenseRef-[A-Za-z0-9.-]{1,64}|[A-Za-z0-9.+-]{1,64})$"),
     "ref": re.compile(r"^(vault:(fact|evidence|claim):[A-Za-z0-9_-]{1,64}|atlas:[A-Za-z0-9._-]{1,128}|"
                       r"call:[A-Za-z0-9._-]{1,64}/[A-Za-z0-9._-]{1,64}|kg:(doi|pmid|pmcid|nct):[^\s]{1,256}|url:https://[^\s]{1,2000})$"),
+    "credential_id": re.compile(r"^[A-Za-z0-9_-]{8,1400}$"),
+    "passkey_key": re.compile(r"^[A-Za-z0-9_-]{122}$"),
+    "authenticator_data": re.compile(r"^[A-Za-z0-9_-]{50,1400}$"),
+    "client_data": re.compile(r"^[A-Za-z0-9_-]{32,2800}$"),
+    "passkey_sig": re.compile(r"^[A-Za-z0-9_-]{80,100}$"),
+    "withheld_mark": re.compile(r"^withheld:[1-9][0-9]{0,15}$"),
     "media_type": re.compile(r"^[a-z0-9.+-]+/[a-z0-9.+-]+$"),
 }
 
@@ -121,7 +136,7 @@ def _text(v: Any, lo: int, hi: int, where: str) -> None:
         _fail(where, f"must be a string of {lo} to {hi} characters")
 
 
-def _payload(t: str, p: Any, seq: int, v01: bool = False, v02: bool = False) -> None:
+def _payload(t: str, p: Any, seq: int, v01: bool = False, v02: bool = False, v03: bool = False) -> None:
     w = f"payload ({t})"
     if v02 and t in REASONED and isinstance(p, dict) and "change_reason" in p:
         why = _obj(p["change_reason"], f"{w}.change_reason", ("code", "note_hash"))
@@ -245,7 +260,12 @@ def _payload(t: str, p: Any, seq: int, v01: bool = False, v02: bool = False) -> 
             _int(x["length"], 0, f"{w}.added[{j}].length")
             _opt(x["content_hash"], "hash", f"{w}.added[{j}].content_hash")
     elif t == "sign":
-        _obj(p, w, ("exported", "declaration_hash"), ("meaning", "signer_name_hash") if v01 else ())
+        if v03:
+            _obj(p, w, ("exported", "declaration_hash", "meaning", "authn"), ("signer_name_hash",))
+            if p["authn"] is not None:  # null: nothing was recorded
+                _authn(p["authn"], f"{w}.authn")
+        else:
+            _obj(p, w, ("exported", "declaration_hash"), ("meaning", "signer_name_hash") if v01 else ())
         if "meaning" in p and p["meaning"] not in MEANINGS:
             _fail(f"{w}.meaning", "is not a meaning the contract names")
         if "signer_name_hash" in p:
@@ -257,6 +277,21 @@ def _payload(t: str, p: Any, seq: int, v01: bool = False, v02: bool = False) -> 
         _str(ex["media_type"], "media_type", f"{w}.exported.media_type")
         _int(ex["byte_length"], 0, f"{w}.exported.byte_length")
         _opt(p["declaration_hash"], "hash", f"{w}.declaration_hash")
+
+
+def _authn(a: Any, w: str) -> None:
+    _obj(a, w, ("components", "provider_event_hash", "evidence"))
+    c = a["components"]
+    if not isinstance(c, list) or not c or not all(isinstance(x, str) and x in signing_authn.COMPONENTS for x in c) or len(set(c)) != len(c):
+        _fail(f"{w}.components", "is not a list of different components the contract names")
+    _opt(a["provider_event_hash"], "hash", f"{w}.provider_event_hash")
+    if a["evidence"] is not None:
+        x = _obj(a["evidence"], f"{w}.evidence", signing_authn.EVIDENCE)
+        if x["kind"] != "webauthn":
+            _fail(f"{w}.evidence.kind", "must be webauthn")
+        for k, kind in (("credential_id", "credential_id"), ("public_key", "passkey_key"), ("authenticator_data", "authenticator_data"),
+                        ("client_data", "client_data"), ("signature", "passkey_sig")):
+            _str(x[k], kind, f"{w}.evidence.{k}")
 
 
 # Per type: actor kind required (None for either), range (True required, False null), content_hash (True, False, None for either).
@@ -278,7 +313,8 @@ def check_schema(ev: Any) -> None:
     _obj(ev, "event", FIELDS)
     if ev["contract"] not in CONTRACTS:
         raise UnknownContract("contract", f"{ev['contract']!r} is not a contract version this verifier reads ({', '.join(CONTRACTS)})")
-    v02 = ev["contract"] == CONTRACT_V02
+    v03 = ev["contract"] == CONTRACT_V03
+    v02 = v03 or ev["contract"] == CONTRACT_V02
     v01 = v02 or ev["contract"] == CONTRACT_V01
     for k in ("event_id", "doc_id", "session_id"):
         _str(ev[k], "uuid", k)
@@ -338,7 +374,7 @@ def check_schema(ev: Any) -> None:
         _fail("capture_fidelity", "a capture.resync is reconstructed")
     if v01 and ev["type"] == "sign" and actor["id"] == UNATTRIBUTED:
         _fail("actor.id", f"{UNATTRIBUTED} stands for no one and never signs")
-    _payload(ev["type"], ev["payload"], ev["seq"], v01, v02)
+    _payload(ev["type"], ev["payload"], ev["seq"], v01, v02, v03)
 
 
 def event_hash(ev: dict) -> str:
@@ -429,6 +465,9 @@ class State:
     event_ids: set = field(default_factory=set)
     signed: int | None = None  # seq of the last sign event
     last: tuple | None = None  # (type, session_id) of the last event applied
+    authenticated: set = field(default_factory=set)  # (session_id, actor id) of each v0.3 signature
+    withheld: list = field(default_factory=list)  # seq of each event served with something withheld
+    unchecked_passkeys: list = field(default_factory=list)  # seq of each of those that a passkey signed
 
     by_id: dict = field(default_factory=dict)  # statement_id -> Statement, for the statements in the document
 
@@ -464,6 +503,14 @@ class ChainResult:
     unknown_contract: bool = False
 
     @property
+    def unread(self) -> str | None:
+        """Why the chain could not be checked in full, where that is no
+        contradiction: every caller asks this before it calls a chain broken."""
+        if self.code == "withheld":
+            return self.message
+        return f"the event at seq {self.seq} names a contract version this verifier does not read" if self.unknown_contract else None
+
+    @property
     def head(self) -> str | None:
         return self.state.hashes[-1] if self.state.hashes else None
 
@@ -478,7 +525,7 @@ def _verify_sig(public_b64: str, ev: dict, ehash: str) -> bool:
         return False
 
 
-def _apply(st: State, ev: dict, i: int, prev: dict | None) -> None:
+def _apply(st: State, ev: dict, i: int, prev: dict | None, withheld: str | None = None) -> None:
     t, r, p, seq = ev["type"], ev["range"], ev["payload"], ev["seq"]
     if prev is None:
         st.tenant_id, st.doc_id = ev["tenant_id"], ev["doc_id"]
@@ -487,7 +534,7 @@ def _apply(st: State, ev: dict, i: int, prev: dict | None) -> None:
             raise ChainError("seq_gap", f"seq {seq} follows {prev['seq']}")
     if prev is None and seq != 1:
         raise ChainError("seq_gap", f"the chain starts at seq {seq}")
-    ehash = event_hash(ev)
+    ehash = withheld or event_hash(ev)
     want_prev = st.hashes[-1] if st.hashes else ZERO
     if ev["prev_hash"] != want_prev:
         raise ChainError("prev_hash_mismatch", "prev_hash is not the previous event's hash")
@@ -519,10 +566,15 @@ def _apply(st: State, ev: dict, i: int, prev: dict | None) -> None:
         raise ChainError("session_closed", "the session is closed")
     if t == "session.open" and "genesis" in p and seq != 1:
         raise ChainError("genesis_not_first", "only seq 1 carries genesis")
-    if ev["contract"] == CONTRACT_V02 and st.signed is not None and t in REASONED and "change_reason" not in p:
+    if ev["contract"] in (CONTRACT_V02, CONTRACT_V03) and st.signed is not None and t in REASONED and "change_reason" not in p:
         raise ChainError("change_reason_missing", f"the document was signed at seq {st.signed}, and a change after it carries change_reason")
     if t == "capture.resync" and st.last != ("session.open", sid):
         raise ChainError("resync_not_first", "a capture.resync must directly follow its session's session.open")
+
+    if t == "sign" and p.get("authn") is not None:
+        why = signing_authn.problem(ev, (sid, ev["actor"]["id"]) in st.authenticated, withheld is None)
+        if why:
+            raise ChainError(*why)
 
     # Statements and ranges.
     target = None
@@ -619,6 +671,8 @@ def _apply(st: State, ev: dict, i: int, prev: dict | None) -> None:
         _resync(st, p, seq, fid)
     elif t == "sign":
         st.signed = seq
+        if p.get("authn") is not None:
+            st.authenticated.add((sid, ev["actor"]["id"]))
     st.hashes.append(ehash)
 
 
@@ -681,25 +735,54 @@ def _resync(st: State, p: dict, seq: int, fid: str) -> None:
         raise ChainError("document_empty", "a capture.resync may not leave the document without a statement")
 
 
+def _served(ev: Any) -> tuple[Any, str | None]:
+    """An event as it was written but for what is withheld, and the hash the
+    Ledger gives for it; any other event as it is, and None."""
+    if not isinstance(ev, dict) or "withheld" not in ev:
+        return ev, None
+    w = _obj(ev["withheld"], "withheld", ("members", "event_hash"))
+    _str(w["event_hash"], "hash", "withheld.event_hash")
+    if w["members"] != ["actor.id"]:
+        raise UnknownContract(f"withheld.members: {w['members']!r} is not a place this verifier knows something may be withheld")
+    actor = ev.get("actor")
+    _str(actor.get("id") if isinstance(actor, dict) else None, "withheld_mark", "actor.id")
+    return {k: v for k, v in ev.items() if k != "withheld"}, w["event_hash"]
+
+
 def validate_chain(events: list) -> ChainResult:
-    """Apply the chain rules in the contract's order; stop at the first failure."""
+    """Apply the chain rules in the contract's order; stop at the first
+    failure. A chain that breaks none but has something withheld is not ok
+    either: its code is ``withheld`` and ``unread`` says why."""
     st = State()
     if not events:
         return ChainResult(False, 0, st, None, None, "empty", "no events were given: there is no chain to check")
     prev = None
     for i, ev in enumerate(events):
         try:
+            ev, given = _served(ev)
             check_schema(ev)
         except SchemaError as exc:
             return ChainResult(False, i, st, i, ev.get("seq") if isinstance(ev, dict) else None, "schema", str(exc),
                                unknown_contract=isinstance(exc, UnknownContract))
         try:
-            _apply(st, ev, i, prev)
+            _apply(st, ev, i, prev, given)
         except ChainError as exc:
             return ChainResult(False, i, st, i, ev["seq"], exc.code, exc.message)
         except (EncodingError, ValueError) as exc:
             return ChainResult(False, i, st, i, ev["seq"], "schema", str(exc))
+        if given:
+            st.withheld.append(ev["seq"])
+            if (ev["payload"].get("authn") or {}).get("evidence"):
+                st.unchecked_passkeys.append(ev["seq"])
         prev = ev
+    if st.withheld:
+        n = len(st.withheld)
+        return ChainResult(False, len(events), st, st.withheld[0] - 1, st.withheld[0], "withheld",
+                           f"the ledger withholds who acted in {n} event{'s' if n > 1 else ''} (first at seq {st.withheld[0]}), so "
+                           f"{'their hashes' if n > 1 else 'its hash'} cannot be computed again and what is shown of "
+                           f"{'them' if n > 1 else 'it'} rests on the ledger's word"
+                           + (f"; the passkey's signature at seq {', '.join(map(str, st.unchecked_passkeys))} could not be compared with its event"
+                              if st.unchecked_passkeys else ""))
     return ChainResult(True, len(events), st)
 
 
@@ -709,6 +792,8 @@ def beyond(events: list, count: int) -> tuple[list[int], str | None]:
     cannot. A document may be signed again: what a certificate covers ends at
     its own event, and what follows never counts against it."""
     result = validate_chain(events)
+    if not result.ok and result.unread:
+        return [], f"the events after seq {count} could not be checked in full: {result.unread}"
     if not result.ok:
         return [], f"the events after seq {count} do not follow the event contract: {result.code} at seq {result.seq}"
     return [e["seq"] for e in events[count:] if e["type"] == "sign"], None
@@ -783,6 +868,11 @@ def _verify_chain(events: list, subject: str | None = None, checked_at: str | No
     elif result.code == "empty":
         checks = [Check("chain.rules", Status.NOT_CHECKED, "no events were given: there is no chain to check",
                         reasons=[result.message], data={"code": "empty", "index": None})]
+    elif result.code == "withheld":
+        checks = [Check("chain.rules", Status.NOT_CHECKED,
+                        f"the {result.count} events link up and break no rule, but {len(result.state.withheld)} of them could not be checked in full",
+                        reasons=[result.message, "this is not a contradiction: the ledger may withhold a person's id that was used by mistake"],
+                        data={"code": "withheld", "index": result.index, "withheld": result.state.withheld, "head": result.head})]
     elif result.unknown_contract:
         checks = [Check("chain.rules", Status.NOT_CHECKED,
                         f"event {result.index} (seq {result.seq}) names a contract version this verifier does not read; "
@@ -801,6 +891,8 @@ def _verify_chain(events: list, subject: str | None = None, checked_at: str | No
         Outcome.INVALID: f"The chain breaks the rule '{result.code}' at event {result.index} (seq {result.seq}).",
         Outcome.INDETERMINATE: ("No events were given, so there is no chain to check." if result.code == "empty" else
                                 f"The chain could not be checked past event {result.index}: it names a contract version "
-                                "this verifier does not read." if result.unknown_contract else "The chain could not be checked."),
+                                "this verifier does not read." if result.unknown_contract else
+                                "The chain breaks no rule, but it could not be checked in full: "
+                                "the ledger withholds who acted in part of it." if result.code == "withheld" else "The chain could not be checked."),
     }
     return make_verdict("event-chain", subject, checks, statements, limits, checked_at)

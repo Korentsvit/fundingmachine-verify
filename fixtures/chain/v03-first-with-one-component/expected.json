@@ -1,0 +1,10 @@
+{
+ "description": "A person's first signature in a session, with a password alone",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 2,
+ "code": "signing_components_missing",
+ "failing": [
+  "chain.rules"
+ ]
+}

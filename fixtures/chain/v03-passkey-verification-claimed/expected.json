@@ -1,0 +1,10 @@
+{
+ "description": "The event says the person was verified, and the authenticator does not",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 7,
+ "code": "signing_evidence_invalid",
+ "failing": [
+  "chain.rules"
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "description": "A later signature with the identification code alone, which others know",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 3,
+ "code": "signing_components_missing",
+ "failing": [
+  "chain.rules"
+ ]
+}

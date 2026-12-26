@@ -16,6 +16,7 @@ const real = join(repo, "verdicts", "certificates", "2026-10-17T2110Z");
 const heights = headersOf(join(real, "headers.txt"), join(repo, "verdicts", "certificates", "2026-10-17T2305Z", "headers.txt"));
 const fixture = (...p) => join(repo, "fixtures", ...p);
 const timeline = JSON.parse(readFileSync(join(site, "anchors.json"), "utf8"));
+const older = (have, since) => { const [a, b] = [have, since].map((x) => x.split(".").map(Number)); const i = [0, 1, 2].find((k) => a[k] !== b[k]); return i !== undefined && a[i] < b[i]; };
 const file = (name, buffer) => ({ name, mimeType: "application/octet-stream", buffer });
 const real_json = readFileSync(join(real, "certificate.json"));
 const real_sig = file("certificate.sig", readFileSync(join(real, "certificate.sig")));
@@ -376,6 +377,28 @@ await run("the company the reader knows: whether it lists this key at its own ad
   const bad = await check(page);
   want(bad.v.outcome === "invalid" && !(await page.$("#company")), `an altered certificate: ${bad.v.outcome}`);
 });
+await run("signed with a passkey: its signature is checked, what it does not show is said, and a withheld name is no fault", async ({ page, want }) => {
+  const dir = join(repo, "tools", "pyodide", "page", "passkey");
+  await ready(page);
+  await page.setInputFiles("#certificate", join(dir, "certificate.json"));
+  await page.setInputFiles("#events", join(dir, "events.json"));
+  let r = await check(page);
+  if (older(r.v.tool.version, "0.7.0")) { want(r.v.outcome === "indeterminate" && !(await page.$("#signing")), `an event version this release does not read: ${r.v.outcome}`); return; }
+  const section = () => page.$eval("#signing", (h) => `${h.nextElementSibling.innerText} ${h.nextElementSibling.nextElementSibling.innerText}`);
+  want(r.v.outcome === "valid" && /^A passkey signed it\..*checked a PIN.*does not show which person holds the passkey.*https:\/\/sign\.company\.example/s.test(await section()), await section());
+  const chain = JSON.parse(readFileSync(join(dir, "events.json"), "utf8"));
+  for (const [what, change, outcome] of [
+    ["another file named in the sign event", (e) => { e[2].payload.exported.sha256 = "ab".repeat(32); }, "invalid"],
+    ["the actor of the second event withheld", (e) => { e[1].withheld = { members: ["actor.id"], event_hash: e[2].prev_hash }; e[1].actor.id = "withheld:1"; }, "indeterminate"]]) {
+    const events = structuredClone(chain.events);
+    change(events);
+    await page.click("#clear");
+    await page.setInputFiles("#certificate", join(dir, "certificate.json"));
+    await page.setInputFiles("#events", file("events.json", Buffer.from(JSON.stringify({ ...chain, events }))));
+    r = await check(page);
+    want(r.v.outcome === outcome && !(await page.$("#signing")), `${what}: ${r.v.outcome}`);
+  }
+});
 await run("changed after it was signed: each change with the reason recorded, and three ways of having none", async ({ page, want }) => {
   const dir = join(repo, "tools", "pyodide", "page", "changed");
   await ready(page);
@@ -651,7 +674,6 @@ function request(kind, dir, exp) {
   await ready(page);
   const reads = await page.locator("#drop-authorship").isVisible(); // a pinned release from before v0.5.0 reads no map
   // The suite is today's and the page's verifier may be an earlier release: a case it is known to get wrong says since when it is right.
-  const older = (have, since) => { const [a, b] = [have, since].map((x) => x.split(".").map(Number)); const i = [0, 1, 2].find((k) => a[k] !== b[k]); return i !== undefined && a[i] < b[i]; };
   let n = 0;
   const known = [];
   for (const kind of ["certificate", "record-certificate", "ots", "rfc3161", "chain"]) for (const c of readdirSync(fixture(kind)).sort()) {

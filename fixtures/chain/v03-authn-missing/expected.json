@@ -1,0 +1,10 @@
+{
+ "description": "A v0.3 signature that does not say what the signer executed",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 2,
+ "code": "schema",
+ "failing": [
+  "chain.rules"
+ ]
+}

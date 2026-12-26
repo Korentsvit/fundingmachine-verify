@@ -67,6 +67,9 @@ def verify(events: list, disclosure: dict, subject: str | None = None, checked_a
     checks: list[Check] = []
     bad = {o: "The disclosed text does not reproduce the chain's hashes." for o in Outcome}
     subject = subject or f"text disclosed for document {events[0].get('doc_id') if events else None}"
+    if not chain.ok and chain.unread:
+        checks.append(Check("disclosure.chain", Status.NOT_CHECKED, f"{chain.unread}, so the text could not be replayed"))
+        return make_verdict("text-disclosure", subject, checks, {**bad, Outcome.INDETERMINATE: "The disclosed text could not be checked."}, LIMITS, checked_at)
     if not chain.ok:
         checks.append(Check("disclosure.chain", Status.FAIL, f"the chain itself breaks the rule '{chain.code}' at event {chain.index}"))
         return make_verdict("text-disclosure", subject, checks, bad, LIMITS, checked_at)

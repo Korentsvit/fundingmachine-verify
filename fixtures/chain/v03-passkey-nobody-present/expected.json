@@ -1,0 +1,10 @@
+{
+ "description": "The authenticator did not test that a person was present",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 7,
+ "code": "signing_evidence_invalid",
+ "failing": [
+  "chain.rules"
+ ]
+}

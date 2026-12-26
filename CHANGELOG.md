@@ -1,5 +1,29 @@
 # Change log
 
+## 0.7.0
+
+How a document was signed: a passkey signs the sign event itself, and anyone
+who holds the event can check it. Every case of 0.6.0 keeps its expected
+verdict; 17 are added, 329 in all.
+
+* **`ledger-event/v0.3`**: a `sign` event states its meaning and what the
+  signer executed to sign (`authn`). A person's first signature in a session
+  has two components, or one that is biometric; a later one is never an
+  identification code alone (`signing_components_missing`). A passkey's ECDSA
+  P-256 signature must verify over this very event, and say that a person was
+  present, whether they were verified, and that the passkey belongs to the
+  site the browser names (`signing_evidence_invalid`). Where nothing was
+  recorded (`authn` null), the verdict says so.
+* **The certificate's verdict says how it was signed** (`certificate.signing`):
+  a passkey's signature that verifies, and that it does not show which person
+  holds the passkey; anything else as the word of the program the signer used.
+* **An actor's id withheld by the ledger** (`withheld:1`, with the event's hash)
+  is recognised. The chain is checked as far as it goes and the answer is
+  "could not be checked in full": never a pass, because what is shown of such
+  an event is not tied to its hash, and never "altered".
+* **Fixed**: a record certificate or a disclosed text over events of a version
+  this verifier does not read was called invalid. It is now not checked.
+
 ## 0.6.0
 
 A company can replace its signing key. A certificate for an hour sealed

@@ -603,10 +603,11 @@ def verify(
         given, events = events, events[:r["events"]]
         res = ledger_events.validate_chain(events)
         rs = []
-        if not res.ok:
+        partly = None if res.ok else res.unread
+        if not res.ok and not partly:
             rs.append(f"the chain does not verify: {res.code} at index {res.index}")
-        else:
-            first = ledger_events.event_hash(events[0])
+        elif not res.unknown_contract:
+            first = res.state.hashes[0]
             if first != r["record_id"]:
                 rs.append(f"the first event's hash is {first}, the record id {r['record_id']}")
             if res.head != r["head"]["event_hash"]:
@@ -621,8 +622,9 @@ def verify(
             if sorted({e.get("contract") for e in events}) != sorted(r["event_contracts"]):
                 rs.append(f"the chain's contracts are {sorted({e.get('contract') for e in events})}, the certificate states "
                           f"{sorted(r['event_contracts'])}")
-        checks.append(Check("record_certificate.chain", Status.FAIL if rs else Status.PASS,
+        checks.append(Check("record_certificate.chain", Status.FAIL if rs else Status.NOT_CHECKED if partly else Status.PASS,
                             "the chain does not match what the certificate states" if rs else
+                            f"the chain could not be checked in full: {partly}" if partly else
                             f"the chain given verifies and is the record: {_events(len(events))}, record id {r['record_id']}, head "
                             f"{r['head']['event_hash']}", reasons=rs))
         if len(given) > len(events) and not rs:

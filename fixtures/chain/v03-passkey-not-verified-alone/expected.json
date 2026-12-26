@@ -1,0 +1,10 @@
+{
+ "description": "A first signature with a passkey that did not verify the person: one component",
+ "outcome": "invalid",
+ "since": "0.7.0",
+ "index": 7,
+ "code": "signing_components_missing",
+ "failing": [
+  "chain.rules"
+ ]
+}
