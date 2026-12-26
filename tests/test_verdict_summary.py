@@ -21,6 +21,6 @@ def test_every_filed_verdict_is_listed_and_the_published_ones_hold_again():
     assert len(rows) == len(dirs)
     published = [p for p in dirs if (p / "certificate.json").is_file() or (p / "certificate.pdf").is_file()]
     assert sum("verified again: valid" in r for r in rows) == len(published) - 2 >= 2
-    # One certificate is filed with events that hold a withheld id, so it cannot be fully checked, and must not pass.
-    assert [r.count("indeterminate") for r in rows if "verified again: indeterminate" in r] == [2] and "NOT the filed" not in done.stdout
+    # Two certificates are filed with events that hold a withheld id, so neither can be fully checked, and must not pass.
+    assert [r.count("indeterminate") for r in rows if "verified again: indeterminate" in r] == [2, 2] and "NOT the filed" not in done.stdout
     assert all(f"/tree/{'f' * 40}/verdicts/" in r for r in rows)
