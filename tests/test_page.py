@@ -14,11 +14,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import build_page  # noqa: E402
 
-PAGES = {name: (ROOT / "page" / name).read_text(encoding="utf-8") for name in build_page.PAGES}
+PAGES = {name: build_page.page_text(name) for name in build_page.PAGES}  # as served, with look.css in the style
 MODULE = (ROOT / "page" / build_page.MODULE).read_text(encoding="utf-8")
 SCRIPTS = {name: build_page.inline(html, "script") for name, html in PAGES.items()} | {build_page.MODULE: MODULE}
 SCRIPTS["certificates.mjs"] = (ROOT / "page" / "certificates.mjs").read_text(encoding="utf-8")
 SCRIPTS["company.mjs"] = (ROOT / "page" / "company.mjs").read_text(encoding="utf-8")
+SCRIPTS["flow.mjs"] = (ROOT / "page" / "flow.mjs").read_text(encoding="utf-8")
+SCRIPTS["ring.mjs"] = (ROOT / "page" / "ring.mjs").read_text(encoding="utf-8")
 SCRIPTS["compare.mjs"] = (ROOT / "page" / "compare.mjs").read_text(encoding="utf-8")
 
 
@@ -43,9 +45,13 @@ def test_one_inline_script_and_style_and_nothing_loaded_from_elsewhere(name):
     assert len(re.findall(r"<script\b", html)) == 1 and 'type="module"' in html
     assert len(re.findall(r"<style\b", html)) == 1
     assert not re.search(r"<script[^>]*\bsrc=", html)
-    assert not re.search(r"<link\b|<img\b|<iframe\b|@import|url\(", html)
+    # Two files of the site's own, the icon and the typeface, and no other.
+    assert re.findall(r"<link\b[^>]*>", html) == ['<link rel="icon" href="icon.svg" type="image/svg+xml">']
+    assert re.findall(r"url\(([^)]*)\)", html) == ["mona-sans.woff2"]
+    assert not re.search(r"<img\b|<iframe\b|@import", html)
     assert not re.search(r"<[^>]*\s(?:on[a-z]+|style)=", html)  # no inline event handlers, no inline style attributes
-    parts = {"index.html": ["./certificates.mjs", "./compare.mjs", "./company.mjs"], "many.html": ["./certificates.mjs", "./company.mjs", "./compare.mjs"]}
+    parts = {"index.html": ["./certificates.mjs", "./compare.mjs", "./company.mjs", "./ring.mjs"],
+             "many.html": ["./certificates.mjs", "./company.mjs", "./compare.mjs", "./flow.mjs"], "anchors.html": ["./ring.mjs"]}
     assert re.findall(r'from "([^"]+)"', SCRIPTS[name]) == ["./common.mjs", *parts.get(name, [])]
 
 
@@ -124,6 +130,25 @@ def test_the_comparison_is_the_pages_own_word_and_never_the_verdicts():
     script = SCRIPTS["index.html"]
     assert "It is not part of the verdict" in script
     assert not re.search(r"\bimport\b|\bdocument\b\.|\bwindow\b|\bfetch\b", re.sub(r"//.*", "", SCRIPTS["compare.mjs"]))
+
+
+def test_every_page_wears_the_one_look():
+    """page/look.css in each page's own style, and the same bar above each, with the page itself marked in it."""
+    look = (ROOT / "page" / build_page.LOOK).read_text(encoding="utf-8").strip()
+    bars = {name: re.search(r'<header class="site">.*?</header>', html, re.S).group(0) for name, html in PAGES.items()}
+    assert all(look in build_page.inline(html, "style") for html in PAGES.values())
+    assert len({b.replace(' aria-current="page"', "") for b in bars.values()}) == 1
+    for name, bar in bars.items():
+        assert re.findall(r'<a href="([^"]*)" aria-current="page"', bar) == ["./" if name == "index.html" else name]
+    # Nothing a drawing program wrote travels with the icon.
+    icon = (ROOT / "page" / "icon.svg").read_text(encoding="utf-8")
+    assert "metadata" not in icon and len(icon) < 600
+
+
+def test_the_figures_draw_only_what_they_are_given():
+    """The ring reads the site's own anchors.json and nothing else; the flow asks for nothing, and says when it is empty."""
+    assert re.findall(r"(?<![.\w])get\((.*?)\)", SCRIPTS["ring.mjs"]) == ["site.anchors_file"]
+    assert not re.search(r"\b(?:get|fetch)\(", SCRIPTS["flow.mjs"]) and "No file has been checked yet." in SCRIPTS["flow.mjs"]
 
 
 def test_the_report_frame_is_sandboxed_with_nothing_allowed():

@@ -77,7 +77,7 @@ failed += await run("the mirror at the commit, both explorers, the record compar
   expect: (v, s, asked) => [
     ...(v.outcome === "valid" ? [] : [`outcome ${v.outcome || v.error}, expected valid`]),
     ...(asked.busy ? [] : ["no file was refused at first"]),
-    ...(s.text.includes("VALID") && s.text.includes("Relied on") && s.text.includes("Does not establish") ? [] : ["the outcome, Relied on or Does not establish is not shown"]),
+    ...(s.text.includes("Valid") && s.text.includes("Relied on") && s.text.includes("Does not establish") ? [] : ["the outcome, Relied on or Does not establish is not shown"]),
     ...(s.text.includes("held the same bytes for all") ? [] : ["the record comparison is not stated"]),
     ...(s.headerRows === heights.size ? [] : [`${s.headerRows} header rows shown, ${heights.size} expected`]),
     ...(s.frame ? [] : ["no sandboxed report frame"]),

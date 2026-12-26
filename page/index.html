@@ -5,50 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Check a certificate | FundingMachine Verify</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#f5f2ec;--fg:#1b2322;--muted:#56605d;--line:#d8d3c7;--panel:#fffdf9;--accent:#0f655f;--bad:#8a1f1f;--warn:#7a5200;--ok:#1d5e2e;--code:#ece8de}
-@media (prefers-color-scheme:dark){:root{--bg:#121817;--fg:#ecebe6;--muted:#a4aeab;--line:#33403d;--panel:#1a2321;--accent:#6fcfc4;--bad:#f0a0a0;--warn:#e8c070;--ok:#9fd8ad;--code:#24302d}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:66rem;margin:0 auto;padding:1.25rem 1rem 4rem;overflow-wrap:anywhere}
-.top{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;align-items:baseline;margin-bottom:2.25rem}
-.top strong{margin-right:auto}
-h1{font-size:clamp(1.8rem,5vw,2.9rem);line-height:1.1;letter-spacing:-.02em;margin:0 0 .75rem;max-width:20ch}
-h2{font-size:1.45rem;line-height:1.2;letter-spacing:-.01em;margin:3rem 0 .5rem}
-h3{font-size:1rem;margin:1.25rem 0 .25rem}
-p,li{max-width:44rem}
-.lead{font-size:1.1rem}
-.muted{color:var(--muted)}
-a{color:var(--accent)}
-code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem}
-code{background:var(--code);padding:0 .2em;border-radius:3px;overflow-wrap:anywhere}
-pre{background:var(--code);padding:.75rem;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere}
-form,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem;margin:1.25rem 0}
-.drop{display:block;border:2px dashed var(--accent);border-radius:10px;padding:1.75rem 1rem;text-align:center;cursor:pointer}
-.drop.over{background:var(--code);border-style:solid}
-.drop b{display:block;font-size:1.15rem}
-.drop,.extra{position:relative}
-.drop input,.extra input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
-.drop:focus-within,.extra:focus-within{outline:3px solid var(--accent);outline-offset:2px}
-.pick{color:var(--accent);text-decoration:underline}
-.extras{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.75rem;margin:.75rem 0}
-.extra{display:block;border:1px solid var(--line);border-radius:8px;padding:.6rem .75rem;cursor:pointer}
-.extra.over{background:var(--code)}
-.extra b{display:block}
-.given{display:block;font-weight:600;margin-top:.4rem}
-[hidden]{display:none!important}
-fieldset{border:1px solid var(--line);border-radius:6px;margin:1rem 0;padding:.5rem .75rem .75rem}
-legend{font-weight:600;padding:0 .25rem}
-fieldset label{display:block;margin:.35rem 0}
-.row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:1rem 0 .25rem}
-button{font:inherit;font-weight:600;padding:.6rem 1.15rem;border-radius:999px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);cursor:pointer}
-button.secondary{background:transparent;color:var(--accent)}
-button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
-button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.outcome{border:2px solid var(--line);border-radius:12px;padding:1rem;margin:1rem 0;background:var(--panel)}
-.outcome .word{font-size:1.7rem;font-weight:700;letter-spacing:.04em}
-.outcome.valid{border-color:var(--ok)}.outcome.invalid{border-color:var(--bad)}.outcome.indeterminate{border-color:var(--warn)}
+/* look.css */
 .steps{list-style:none;margin:1rem 0;padding:0}
 .steps>li{position:relative;max-width:none;padding:0 0 1.5rem 2.25rem}
 .steps>li::before{content:"";position:absolute;left:.3rem;top:.35rem;width:.9rem;height:.9rem;border-radius:50%;border:2px solid var(--muted);background:var(--bg)}
@@ -59,32 +18,10 @@ button:disabled{opacity:.55;cursor:default}
 .steps>li.warning::before{border-color:var(--warn);background:var(--warn);border-radius:0}
 .steps h3{margin:0}
 .steps p{margin:.15rem 0 .35rem}
-.status{font-weight:700;text-transform:uppercase;font-size:.8rem;letter-spacing:.05em}
-.status.fail{color:var(--bad)}.status.warn{color:var(--warn)}.status.pass{color:var(--ok)}
-.table{width:100%;border-collapse:collapse;font-size:.92rem}
-.table th,.table td{border-bottom:1px solid var(--line);padding:.35rem .4rem;text-align:left;vertical-align:top}
-.table td{white-space:nowrap;font-variant-numeric:tabular-nums}
 .table td.said{white-space:pre-wrap;min-width:16rem}
 .table.reasons th{white-space:nowrap}
 .table.reasons td.said{min-width:8rem}
-.scroll{overflow:auto;max-height:28rem}
-details{border-top:1px solid var(--line);padding:.35rem 0}
-summary{cursor:pointer}
-#log{font-size:.9rem}
-iframe{width:100%;height:32rem;border:1px solid var(--line);border-radius:6px;background:#fff}
-.err{border:2px solid var(--bad);border-radius:8px;padding:1rem;margin:1rem 0}
-figure{margin:1rem 0;padding:1rem;background:#0d1716;color:#e6eeec;border-radius:12px}
-figure .row{margin:0 0 .75rem}
-figure button{background:transparent;color:#8fe3d8;border-color:#4a6965;padding:.4rem .9rem}
-figure button[aria-pressed=true]{background:#8fe3d8;color:#0d1716}
-figure input[type=range]{flex:1 1 12rem;min-width:0;accent-color:#8fe3d8;height:2rem}
-figure svg{display:block;width:100%;touch-action:pan-y}
-figure svg:focus-visible{outline-color:#8fe3d8}
-figure .read{min-height:3.2rem;margin:.5rem 0 0;font-size:.92rem;max-width:none}
-figure .sum{font-size:1.05rem;margin:0 0 .5rem;max-width:none}
-.legend{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;font-size:.86rem;color:#b9c8c5;margin:.25rem 0 0}
-.legend svg{display:inline-block;width:1.6rem;height:.9rem;vertical-align:middle;margin-right:.3rem}
-.words{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.25rem;margin:1rem 0;max-height:36rem;overflow:auto;white-space:pre-wrap}
+.words{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:1rem 1.25rem;margin:1rem 0;max-height:36rem;overflow:auto;white-space:pre-wrap}
 .words p{margin:0 0 .6rem;max-width:44rem;min-height:1em}
 mark,.said{unicode-bidi:isolate}
 mark{color:inherit;background:none;text-decoration-line:underline;text-decoration-thickness:2px;text-underline-offset:.22em}
@@ -92,36 +29,41 @@ mark.human_typed{text-decoration:none}
 mark.imported{text-decoration-style:dotted;text-decoration-color:var(--warn)}
 mark.tool_generated{text-decoration-style:solid;text-decoration-color:var(--accent);background:var(--code)}
 mark.tool_edited{text-decoration-style:dashed;text-decoration-color:var(--accent)}
-.compared{border:1px solid var(--line);border-radius:12px;padding:1rem;margin:1rem 0;background:var(--panel)}
+.compared{border:1px solid var(--line);border-radius:9px;padding:1rem;margin:1rem 0;background:var(--panel)}
 .versus td{white-space:normal;min-width:11rem;overflow-wrap:anywhere}
 .versus td:first-child{min-width:7rem}
 @media (max-width:40rem){.versus,.versus tbody,.versus tr,.versus td{display:block}.versus thead{display:none}.versus tr{border-bottom:1px solid var(--line);padding:.4rem 0}
 .versus td{border:0}.versus td[data-side]::before{content:attr(data-side);display:block;color:var(--muted);font-size:.8rem}}
 .versus b{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.2em}
-textarea{font:inherit;display:block;margin:.75rem 0;width:100%;min-height:8rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+textarea{font:inherit;display:block;margin:.75rem 0;width:100%;min-height:8rem;padding:.6rem .75rem;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--fg)}
 .key{list-style:none;margin:.75rem 0;padding:0}
 .key li{margin:.25rem 0}
-.company{border:1px solid var(--line);border-radius:8px;padding:.25rem 1rem;margin:1rem 0}
+.company{border:1px solid var(--line);border-radius:7px;padding:.25rem 1rem;margin:1rem 0}
 .company label{display:block;font-weight:600}
-.company input{font:inherit;display:block;width:100%;max-width:26rem;margin:.35rem 0;padding:.5rem .65rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.company input{font:inherit;display:block;width:100%;max-width:26rem;margin:.35rem 0;padding:.5rem .65rem;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--fg)}
 .company code{overflow-wrap:anywhere}
-.note{border-left:3px solid var(--accent);padding-left:1rem}
 </style>
 </head>
 <body>
+<header class="site"><a class="logo" href="https://fundingmachine.ai/"><svg viewBox="0 0 35 32" fill="#184ce5" aria-hidden="true"><path d="M1 2H34L29 9H1ZM1 12.5H26.5L21.5 19.5H1ZM1 23H15.5L10.5 30H1Z"/><path d="M23 23H30L25 30H18Z" fill="#007d78"/></svg>FundingMachine <span>Verify</span></a>
+<nav aria-label="Site"><a href="./" aria-current="page">Check a certificate</a><a href="many.html">Check many</a><a href="anchors.html">Every anchor</a></nav>
+<a class="pilot" href="https://api.fundingmachine.ai/ledger/certify">Certify a document</a></header>
 <main>
-<nav class="top" aria-label="Site"><strong>FundingMachine Verify</strong>
-  <a href="#check">Check a certificate</a><a href="many.html">Check many at once</a><a href="#timeline">Anchors, day by day</a><a href="anchors.html">Check every anchor</a></nav>
-
-<h1>Check a certificate yourself</h1>
-<p class="lead">Give this page a Provenance Ledger certificate. It checks every link from the certificate to a Bitcoin block,
-here in your browser. You need no account, and nothing you give it is uploaded.</p>
-
+<div class="stage">
+<div>
+<p class="where">Runs in your browser. Your files are never uploaded.</p>
+<h1>Check a certificate <em>yourself</em></h1>
+<p class="lead">Give this page a Provenance Ledger certificate. It checks every link from the certificate to a Bitcoin block.
+You need no account.</p>
 <form id="check" novalidate>
   <label class="drop" id="drop-certificate"><b>Drop the certificate here, or choose it</b>
     <span class="muted">The PDF or the JSON file, exactly as you received it</span>
     <input type="file" id="certificate" accept=".pdf,.json,application/pdf,application/json" aria-label="Certificate, PDF or JSON">
     <span class="pick" id="pick-certificate">Choose a file</span><span class="given" id="given-certificate" hidden></span></label>
+  <p class="row"><button type="submit" id="go" disabled>Loading the verifier</button>
+    <button type="button" class="secondary" id="example">Use a real, public certificate</button>
+    <button type="button" class="secondary" id="clear">Clear</button></p>
+  <details id="more-files"><summary>Add the document, its writing history or a signature file</summary>
   <div class="extras">
     <label class="extra" id="drop-document"><b>The document (optional)</b>
       <span class="muted">Shows whether it is the exact file the certificate covers</span>
@@ -139,7 +81,7 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
       <span class="muted">Shows which parts of a plain text document were typed, brought in or written by a tool. A PDF can carry it</span>
       <input type="file" id="authorship" accept=".json,application/json" aria-label="The authorship map, JSON">
       <span class="pick" id="pick-authorship">Choose a file</span><span class="given" id="given-authorship" hidden></span></label>
-  </div>
+  </div></details>
   <details>
     <summary>Choose the block headers, roots and revocation lists yourself</summary>
     <fieldset>
@@ -162,17 +104,35 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
       <input type="file" id="crls-file" aria-label="Revocation list files" multiple>
     </fieldset>
   </details>
-  <p class="row"><button type="submit" id="go" disabled>Loading the verifier</button>
-    <button type="button" class="secondary" id="example">Use a real, public certificate</button>
-    <button type="button" class="secondary" id="clear">Clear</button></p>
-  <p class="muted">When you press Check, this page asks the two block explorers, mempool.space and blockstream.info, for the
+  <p class="muted small">When you press Check, this page asks the two block explorers, mempool.space and blockstream.info, for the
     Bitcoin blocks the certificate names. They learn the block heights, which show roughly when the anchor was made, your IP
     address, and that the request comes from this page. Your files, their names and their hashes stay in this tab, and a
     reload forgets them.</p>
 </form>
 
+</div>
+<figure class="ring" id="timeline" aria-label="The anchors that certificates and records rest on">
+  <div id="plot"></div>
+  <div class="legend" id="legend"></div>
+  <p class="read" id="fig-read"></p>
+</figure>
+</div>
+
+<div class="wrap">
 <section aria-live="polite"><ol id="log"></ol></section>
 <section id="result" hidden tabindex="-1" aria-label="The result"></section>
+</div>
+
+<div class="ruler">
+  <div class="clock"><button type="button" class="round" id="play" aria-label="Play the days"></button>
+    <div><strong id="fig-day">Loading</strong><span>The ring as it stood</span></div></div>
+  <div class="days"><p class="sum" id="fig-sum">Reading the anchors.</p><div id="fig-days"></div>
+    <input type="range" id="day" min="0" max="0" value="0" aria-label="Show anchors up to this day"></div>
+</div>
+
+<div class="wrap">
+<section id="fig-note"><h2>What these numbers count</h2></section>
+<details id="fig-table"><summary>Every anchor in the figure, as a table</summary><div class="scroll"></div></details>
 
 <section id="list-your-key">
   <h2>For companies: let readers know a certificate is yours</h2>
@@ -190,42 +150,23 @@ here in your browser. You need no account, and nothing you give it is uploaded.<
     certificate, and taking it away does not undo what others have already seen.</p>
 </section>
 
-<section id="timeline">
-  <h2>The anchors, day by day</h2>
-  <p>An anchor puts one hash, standing for many, where nobody can move it in time. Each light below is one of the Provenance
-    Ledger's anchors, and its line runs to the first Bitcoin block its proof names. Diamonds are the hours certificates rest on.
-    Circles are FundingMachine's own published records.</p>
-  <figure aria-labelledby="fig-sum">
-    <div class="row" id="modes" role="group" aria-label="How to draw the anchors">
-      <button type="button" data-mode="clock" aria-pressed="true">By hour of the day</button>
-      <button type="button" data-mode="wait" aria-pressed="false">By wait for Bitcoin</button>
-    </div>
-    <p class="sum" id="fig-sum" aria-live="off">Reading the anchors.</p>
-    <div id="plot"></div>
-    <div class="legend" id="legend"></div>
-    <p class="read" id="fig-read"></p>
-    <div class="row"><button type="button" id="play">Play the days</button>
-      <input type="range" id="day" min="0" max="0" value="0" aria-label="Show anchors up to this day"></div>
-  </figure>
-  <div class="note" id="fig-note"><h3>What these numbers count</h3></div>
-  <details id="fig-table"><summary>Every anchor in the figure, as a table</summary><div class="scroll"></div></details>
-</section>
-
-<footer class="panel" id="build">
+</div>
+</main>
+<footer class="foot" id="build"><div class="wrap">
   <h2>This page</h2>
   <p>It runs <a href="https://github.com/Korentsvit/fundingmachine-verify">fm-verify</a>, an open source verifier, in your
     browser. The command line gives the same verdict and remains the proof.</p>
   <div class="muted" id="build-text">Reading the build.</div>
-</footer>
-</main>
+</div></footer>
 <script type="module">
-// The certificate check and the anchor timeline (docs/HOSTED_PAGE.md, section 12). The verifier runs here, under
+// The certificate check (docs/HOSTED_PAGE.md, section 12). The verifier runs here, under
 // Pyodide, from this page's own origin. Fetched from elsewhere: the block headers, once the reader presses Check.
 import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable, inBitcoin, installLine, timeUnmade, unmade,
   listSection, loadVerifier, quote, reportFrame, sha256, shippedRoots, showBuild, site, verify } from "./common.mjs";
 import { KEYS_NOTE, askAbout, askKey, changesAfterSigning, enclosed, fixedAt, plural, readCertificate, prepare } from "./certificates.mjs";
 import { compare, csv } from "./compare.mjs";
 import { PREFIX, answerFor, domainOf, listedAt, recordFor } from "./company.mjs";
+import { ring } from "./ring.mjs";
 
 // A link to the anchors page from before this page took its address.
 const asked = new URLSearchParams(location.search).get("commit") || "";
@@ -234,7 +175,7 @@ if (/^[0-9a-f]{40}$/i.test(asked)) location.replace(`anchors.html?commit=${asked
 const LIMIT = 64 * 1024 * 1024;
 const HANDOFF_ORIGINS = ["https://api.fundingmachine.ai"];
 const ROLES = ["certificate", "document", "signature", "events", "authorship"];
-let light = () => {}; // set once the timeline is drawn; a certificate can be checked without it
+let light = () => {}; // set once the ring is drawn; a certificate can be checked without it
 const log = (text) => $("log").append(el("li", { text }));
 
 const pyodide = loadVerifier().then(({ py, wheelHash }) => {
@@ -256,8 +197,9 @@ function show(role) {
   $(`given-${role}`).hidden = !g;
   $(`pick-${role}`).hidden = !!g;
 }
-function give(role, name, bytes) { given[role] = { name, bytes }; show(role); }
+function give(role, name, bytes) { given[role] = { name, bytes }; show(role); if (role !== "certificate") $("more-files").open = true; }
 function problem(text) {
+  if (/certificate\.sig/.test(text)) $("more-files").open = true;
   $("result").replaceChildren(el("div", { class: "err" }, el("strong", { text: "Could not check" }), el("p", { text })));
   $("result").hidden = false;
 }
@@ -675,16 +617,18 @@ async function render(verdict, x) {
   const out = $("result");
   Object.assign(KEY, { good: null, told: () => {} });
   const { list, left } = chainOf(verdict, x.cert);
-  const box = el("div", { class: `outcome ${verdict.outcome}` }, el("div", { class: "word", text: verdict.outcome.toUpperCase() }),
-    el("p", { text: verdict.statement }));
+  // The verifier's statement on one side, and the question it leaves open, whose key it is, on the other.
+  const said = el("div", {}, el("p", { text: verdict.statement })), whose = el("div", {});
+  const box = el("div", { class: `outcome ${verdict.outcome}` }, el("div", { class: "word", text: verdict.outcome[0].toUpperCase() + verdict.outcome.slice(1) }),
+    el("div", { class: "halves" }, said, whose));
   const later = outside(verdict, x.cert);
   const replaced = verdict.checks.filter((c) => /\.key_handover$/.test(c.id)).flatMap((c) => c.data.keys);
   // Only a signature that was checked ties the certificate to its key; a version this verifier does not read stops before it.
   const signed = verdict.checks.some((c) => /^(certificate\.proof|record_certificate\.signature)$/.test(c.id) && c.status === "pass");
-  if (x.cert.issuer && verdict.outcome !== "invalid" && signed) box.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? [keyQuestion, companyQuestion].flatMap((q) => q(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n")))) : []));
-  if (x.missed) box.append(el("p", { id: "missed" }, el("strong", { text: "Bitcoin could not be asked. " }), el("span", { text: `${x.missed}. ${verdict.outcome === "invalid" ? "The verdict above rests on another check, which failed." : "A check that could not be made is not a failed one: this says nothing against the certificate, unless it names a block that does not exist."} Press Check to try again, choose the other explorer alone, or give a headers file.` })));
-  if (later) box.append(el("p", {}, el("strong", { text: later })));
-  box.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
+  if (x.cert.issuer && verdict.outcome !== "invalid" && signed) whose.append(whoseKey("This page checks the signature, not who holds the key.", x.cert.issuer), ...(x.cert.did ? [keyQuestion, companyQuestion].flatMap((q) => q(x.cert.did, x.cert.issued, replaced, fixedAt(verdict, x.cert, x.headerRows.map((h) => `${h.height} ${h.header}`).join("\n")))) : []));
+  if (x.missed) said.append(el("p", { id: "missed" }, el("strong", { text: "Bitcoin could not be asked. " }), el("span", { text: `${x.missed}. ${verdict.outcome === "invalid" ? "The verdict above rests on another check, which failed." : "A check that could not be made is not a failed one: this says nothing against the certificate, unless it names a block that does not exist."} Press Check to try again, choose the other explorer alone, or give a headers file.` })));
+  if (later) said.append(el("p", {}, el("strong", { text: later })));
+  said.append(el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.replaceChildren(el("h2", { text: "The verdict" }), box);
   if (x.cert.scope) out.append(el("p", { text: `The certificate's own statement of its scope: "${x.cert.scope}"` }));
   if (x.apart) out.append(el("p", { class: "note", text: `${x.apart.name} is not, byte for byte, the file the certificate covers, so the verdict is invalid for it. This PDF also carries the certified text itself, and the comparison below shows how the two differ in words.` }));
@@ -694,7 +638,7 @@ async function render(verdict, x) {
   else if (x.cert.covers && verdict.outcome !== "invalid") out.append(el("p", { class: "note", id: "no-text", text: "To compare an application you received with the certified text, also give the text file the certificate covers, as the document above. Some certificate PDFs carry it." }));
   out.append(el("h2", { text: "Link by link" }), list);
   if (left.length) out.append(el("h3", { text: "Other checks" }), checkList(left));
-  out.append(...listSection("Relied on", verdict.relies_on || []), ...listSection("Does not establish", verdict.does_not_establish || []));
+  out.append(el("div", { class: "halves" }, el("div", {}, ...listSection("Relied on", verdict.relies_on || [])), el("div", {}, ...listSection("Does not establish", verdict.does_not_establish || []))));
   if (x.cert.issuer) out.append(el("h3", { text: "The issuer's key" }), el("p", {}, el("code", { text: x.cert.issuer }),
     el("span", { text: " Compare it with a key the issuer publishes somewhere you trust. This page keeps no list of keys. The button beside the outcome asks the Ledger about this one." })));
   if (x.headerRows.length) {
@@ -791,184 +735,8 @@ $("check").addEventListener("submit", async (ev) => {
   }
 });
 
-// ---- The timeline: anchors.json, written at build time from the newest committed verdict on the public mirror.
-const svg = (tag, attrs, ...kids) => {
-  const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-  e.append(...kids);
-  return e;
-};
-const DAY = 86400000;
-const LIGHT = "#8fe3d8", LINE = "#4f9d94", BLOCK = "#e9b872", GRID = "#22312f", INK = "#b9c8c5";
-const dayText = (t, year) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "UTC" });
-const minuteText = (t) => `${dayText(t, true)}, ${new Date(t).toISOString().slice(11, 16)} UTC`;
-const waitText = (m) => (m === null ? "pending" : m < 1 ? "under a minute" : m < 90 ? `${Math.round(m)} minutes` : `${(m / 60).toFixed(1)} hours`);
-
-const record = JSON.parse(new TextDecoder().decode(await get(site.anchors_file).catch((e) => {
-  $("fig-sum").textContent = "The anchors could not be read. Reload the page to try again.";
-  throw e;
-})));
-const lights = record.anchors.map((a) => {
-  // An hour can be anchored only once it has closed, so its light stands at the close.
-  const t = Date.parse(a.at) + (a.kind === "hour" ? 3600000 : 0);
-  const b = a.height === null ? null : a.block_time * 1000;
-  return { ...a, t, b, wait: b === null ? null : Math.max(0, (b - t) / 60000) };
-}).sort((a, b) => a.t - b.t);
-const ofKind = (kind, list = lights) => list.filter((a) => a.kind === kind);
-const first = Math.floor(lights[0].t / DAY);
-const days = Math.floor(lights[lights.length - 1].t / DAY) - first + 1;
-lights.forEach((a) => { a.day = Math.floor(a.t / DAY) - first; });
-let mode = "clock", upTo = days - 1, chosen = null, checked = null, timer = null;
-$("day").max = String(days - 1);
-$("day").value = String(days - 1);
-
-function summary() {
-  const now = lights.filter((a) => a.day <= upTo);
-  const sure = now.filter((a) => a.height !== null);
-  const blocks = new Set(sure.map((a) => a.height)).size;
-  $("fig-sum").textContent = `Up to ${dayText((first + upTo) * DAY, true)}: ${plural(ofKind("records", now).length, "anchor")} of records and `
-    + `${plural(ofKind("hour", now).length, "certificate hour")}, in ${plural(blocks, "Bitcoin block")}${sure.length === now.length ? "" : `, ${now.length - sure.length} still pending`}.`;
-  $("day").setAttribute("aria-valuetext", dayText((first + upTo) * DAY, true));
-}
-function mark(kind, x, y, r, pending) {
-  const look = { stroke: pending ? LIGHT : "#0d1716", "stroke-width": pending ? 1.5 : 0.75, fill: pending ? "none" : LIGHT, "data-light": kind };
-  const d = r * 1.9;
-  return kind === "hour" ? svg("path", { d: `M${x} ${y - d}L${x + d} ${y}L${x} ${y + d}L${x - d} ${y}Z`, ...look }) : svg("circle", { cx: x, cy: y, r, ...look });
-}
-function draw() {
-  const W = Math.max(280, $("plot").clientWidth), H = W < 520 ? 380 : 460, L = 46, R = 8, T = 18, B = 26;
-  const cw = (W - L - R) / days, r = Math.max(2, Math.min(4, cw * 0.36));
-  const x = (day) => L + (day + 0.5) * cw;
-  const top = mode === "clock" ? 24 : Math.ceil(Math.max(30, ...lights.map((a) => a.wait || 0)) / 30) * 30;
-  const y = mode === "clock" ? (h) => T + (h / 24) * (H - T - B) : (m) => H - B - (m / top) * (H - T - B);
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, height: H, tabindex: 0, role: "img",
-    "aria-label": "Every anchor by day. Use the arrow keys to go from anchor to anchor. The table below lists them all." });
-  const text = (tx, ty, s, anchor) => svg("text", { x: tx, y: ty, fill: INK, "font-size": 11, "text-anchor": anchor }, s);
-  for (let v = 0; v <= top; v += mode === "clock" ? 6 : top > 120 ? 60 : 30) {
-    root.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: GRID }),
-      text(L - 6, y(v) + 4, mode === "clock" ? `${String(v).padStart(2, "0")}:00` : `${v} min`, "end"));
-  }
-  const every = Math.max(1, Math.ceil(days / (W / 90)));
-  for (let d = 0; d < days; d += every) if (x(d) < W - 24) root.append(text(x(d), H - 8, dayText((first + d) * DAY), "middle"));
-  const lines = svg("g", { stroke: LINE, "stroke-width": W < 520 ? 1 : 1.5 }), blocks = svg("g", { fill: BLOCK }), dots = svg("g", {});
-  // The few hours are drawn last, so that no circle covers one.
-  for (const a of [...ofKind("records"), ...ofKind("hour")]) {
-    const hour = (t) => (t / DAY - Math.floor(t / DAY)) * 24;
-    const bits = [];
-    a.x = x(a.day);
-    a.y = mode === "clock" ? y(hour(a.t)) : y(a.wait || 0);
-    const block = (bx, by) => svg("rect", { x: bx - r, y: by - 1, width: 2 * r, height: 2 });
-    if (a.b !== null && mode === "clock") {
-      const end = Math.max(a.b, a.t), over = Math.floor(end / DAY) - first;
-      bits.push([lines, svg("line", { x1: a.x, x2: a.x, y1: a.y, y2: over > a.day ? y(24) : y(hour(end)) })]);
-      // Confirmed after midnight: the line goes on at the top of the block's own day.
-      if (over > a.day && over < days) bits.push([lines, svg("line", { x1: x(over), x2: x(over), y1: y(0), y2: y(hour(end)) })]);
-      if (over < days) bits.push([blocks, block(x(over), y(hour(end)))]);
-    } else if (a.b !== null) bits.push([lines, svg("line", { x1: a.x, x2: a.x, y1: y(0), y2: a.y })], [blocks, block(a.x, y(0))]);
-    bits.push([dots, mark(a.kind, a.x, a.y, r, a.b === null)]);
-    a.marks = bits.map(([, m]) => m);
-    bits.forEach(([g, m]) => g.append(m));
-  }
-  const ring = svg("circle", { r: r + 5, fill: "none", stroke: "#fff", "stroke-width": 1.5, visibility: "hidden" });
-  const found = svg("circle", { r: r + 8, fill: "none", stroke: BLOCK, "stroke-width": 2.5, visibility: "hidden" });
-  root.append(lines, blocks, dots, found, ring);
-  root.addEventListener("pointermove", (e) => {
-    const box = root.getBoundingClientRect(), px = (e.clientX - box.left) * W / box.width, py = (e.clientY - box.top) * H / box.height;
-    let best = null, far = 32 ** 2;
-    for (const a of lights) if (a.day <= upTo) { const d = (a.x - px) ** 2 + (a.y - py) ** 2; if (d < far) { far = d; best = a; } }
-    if (best) choose(best);
-  });
-  root.addEventListener("keydown", (e) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    const seen = lights.filter((a) => a.day <= upTo), i = seen.indexOf(chosen);
-    choose(seen[Math.max(0, Math.min(seen.length - 1, i < 0 ? (step > 0 ? 0 : seen.length - 1) : i + step))]);
-  });
-  draw.ring = ring;
-  draw.found = found;
-  $("plot").replaceChildren(root);
-  reveal();
-}
-function reveal() {
-  for (const a of lights) for (const m of a.marks) m.setAttribute("visibility", a.day <= upTo ? "visible" : "hidden");
-  for (const [ring, a] of [[draw.ring, chosen], [draw.found, checked]]) {
-    const on = a && a.day <= upTo;
-    ring.setAttribute("visibility", on ? "visible" : "hidden");
-    if (on) { ring.setAttribute("cx", a.x); ring.setAttribute("cy", a.y); }
-  }
-  summary();
-}
-function choose(a) {
-  chosen = a;
-  $("fig-read").textContent = a ? (a.kind === "hour" ? `The hour that closed at ${minuteText(a.t)}, over ${plural(a.size, "issuer's hourly root", "issuers' hourly roots")}. `
-    : `Anchor of ${minuteText(a.t)}, over ${plural(a.size, "hash", "hashes")} of FundingMachine's records. `) + (a.height === null ? "No Bitcoin block yet."
-    : `First Bitcoin block ${a.height}, whose header says ${minuteText(a.b)}: ${waitText(a.wait)} later.`)
-    : "Point at a light, or use the arrow keys, to read an anchor.";
-  reveal();
-}
-// The checked certificate's own anchor, ringed in the figure when the figure holds it.
-function ringAnchor(root) {
-  checked = root ? lights.find((a) => a.root === root) || null : null;
-  if (checked) { stop(); upTo = days - 1; $("day").value = String(upTo); choose(checked); $("fig-read").textContent = `The certificate you checked rests on this light. ${$("fig-read").textContent}`; }
-  else reveal();
-}
-function stop() { clearInterval(timer); timer = null; $("play").textContent = "Play the days"; }
-$("play").addEventListener("click", () => {
-  if (timer) { stop(); return; }
-  if (upTo >= days - 1) upTo = -1;
-  $("play").textContent = "Pause";
-  timer = setInterval(() => { upTo += 1; $("day").value = String(upTo); reveal(); if (upTo >= days - 1) stop(); }, 110);
-});
-$("day").addEventListener("input", () => { stop(); upTo = Number($("day").value); reveal(); });
-for (const b of $("modes").children) b.addEventListener("click", () => {
-  mode = b.dataset.mode;
-  for (const o of $("modes").children) o.setAttribute("aria-pressed", String(o === b));
-  draw();
-});
-if (matchMedia("(prefers-reduced-motion: reduce)").matches) $("play").hidden = true;
-
-const key = (mark, label) => el("span", {}, svg("svg", { viewBox: "0 0 26 14", "aria-hidden": "true" }, mark), el("span", { text: label }));
-$("legend").append(key(mark("hour", 13, 7, 3.2, false), "an hour certificates rest on"),
-  key(mark("records", 13, 7, 4, false), "an anchor of published records"),
-  ...(lights.some((a) => a.b === null) ? [key(mark("records", 13, 7, 4, true), "hollow: no Bitcoin block yet")] : []),
-  key(svg("line", { x1: 13, x2: 13, y1: 0, y2: 14, stroke: LINE, "stroke-width": 2 }), "its wait: the longer the line, the longer the wait"),
-  key(svg("rect", { x: 8, y: 6, width: 10, height: 2, fill: BLOCK }), "its first Bitcoin block"));
-
-const records = ofKind("records"), hours = ofKind("hour");
-const waits = records.filter((a) => a.wait !== null).map((a) => a.wait).sort((a, b) => a - b);
-const half = waits.length % 2 ? waits[(waits.length - 1) / 2] : (waits[waits.length / 2 - 1] + waits[waits.length / 2]) / 2;
-const blocksOf = new Set(lights.filter((a) => a.height !== null).map((a) => a.height)).size;
-const span = (list) => `from ${dayText(list[0].t, true)} to ${dayText(list[list.length - 1].t, true)}`;
-const filed = Date.parse(record.verdict.replace(/T(\d\d)(\d\d)Z$/, "T$1:$2:00Z"));
-$("fig-note").append(
-  el("p", { text: `${plural(records.length, "anchor")} of records: every anchor in the Ledger's public mirror, ${span(records)}. Each is one root over the hashes of `
-    + "FundingMachine's own published records: its rulings, its decisions and its release manifests. None of them is a certificate, a document or a customer."
-    + (records.length > waits.length ? ` ${records.length - waits.length} of them had no Bitcoin block yet, and are drawn hollow.` : "") }),
-  ...(hours.length ? [el("p", { text: `${plural(hours.length, "certificate hour")}: every anchored hour in the Ledger's public listing, ${span(hours)}. Each is one root over the hourly roots `
-    + "that issuers signed. A certificate rests on one of these. The number counts hours, and one hour can hold any number of certificates, or none." })] : []),
-  el("p", { text: `${plural(blocksOf, "Bitcoin block")}: one block can confirm several anchors. An anchor can be in several blocks, and only the first is counted and drawn.` }),
-  el("p", { text: `The wait: half of the anchors of records waited under ${waitText(half)}, and the longest ${waitText(waits[waits.length - 1])}. For a certificate hour the line starts when `
-    + "the hour closed. A block's time is the one its miner wrote in its header, which can be off by up to about two hours, so a wait is a guide and not a measurement." }),
-  el("p", {}, el("span", { text: "Where it comes from: " }),
-    el("a", { href: `https://github.com/Korentsvit/fundingmachine-verify/tree/main/verdicts/ledger-anchors/${record.verdict}`, text: `the verdict filed on ${dayText(filed, true)}` }),
-    el("span", { text: `, on the mirror at ${record.commit.slice(0, 12)}. That verdict checked every anchor of records. The certificate hours are as the Ledger lists them: checking a certificate above is what checks its hour. ` }),
-    el("a", { href: "anchors.html", text: "Check every anchor of records yourself" }), el("span", { text: ". The figure is complete and still until you press Play." })));
-$("fig-table").addEventListener("toggle", () => {
-  const box = $("fig-table").querySelector(".scroll");
-  if (box.firstChild) return;
-  const cells = (tag, values) => el("tr", {}, ...values.map((v) => el(tag, { text: v })));
-  box.append(el("table", { class: "table" }, el("thead", {}, cells("th", ["Kind", "Made, or hour closed", "Hashes under it", "First Bitcoin block", "Block's own time", "Wait"])),
-    el("tbody", {}, ...lights.map((a) => cells("td", [a.kind === "hour" ? "certificate hour" : "records", minuteText(a.t), String(a.size), a.height === null ? "pending" : String(a.height), a.b === null ? "" : minuteText(a.b), waitText(a.wait)])))));
-});
-draw();
-choose(null);
-light = ringAnchor;
-// A link to one light, /?at=2026-10-17T18:00:00.000Z#timeline: the time an anchor was made, or an hour's start.
-const linked = lights.find((a) => a.at === new URLSearchParams(location.search).get("at"));
-if (linked) { choose(linked); $("timeline").scrollIntoView(); }
-let seenWidth = $("plot").clientWidth;
-new ResizeObserver(() => { const w = $("plot").clientWidth; if (w !== seenWidth) { seenWidth = w; draw(); } }).observe($("plot"));
+// ---- The anchors, as the ring beside the form (ring.mjs).
+light = await ring();
 </script>
 </body>
 </html>

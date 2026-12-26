@@ -85,7 +85,7 @@ SOURCE = "https://github.com/Korentsvit/fundingmachine-verify"
 # docs/HOSTED_PAGE.md, section 11; tests/test_page.py checks the two agree.
 POLICY = ("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' SCRIPT_HASHES; "
           "connect-src 'self' https://raw.githubusercontent.com https://fundingmachine-ledger.vercel.app "
-          "https://mempool.space https://blockstream.info https://dns.google https://cloudflare-dns.com; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; "
+          "https://mempool.space https://blockstream.info https://dns.google https://cloudflare-dns.com; style-src PAGE_STYLE_HASHES REPORT_STYLE_HASH; img-src 'self'; font-src 'self'; "
           "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 OTHER_HEADERS = {
     "Referrer-Policy": "no-referrer",
@@ -114,6 +114,14 @@ def policy(*pages: str) -> str:
     return (POLICY.replace("SCRIPT_HASHES", " ".join(csp_hash(inline(p, "script")) for p in pages))
             .replace("PAGE_STYLE_HASHES", " ".join(csp_hash(inline(p, "style")) for p in pages))
             .replace("REPORT_STYLE_HASH", CSP_STYLE_HASH))
+
+
+def page_text(name: str) -> str:
+    """A page as it is served: its source with look.css put into its inline style."""
+    html = (ROOT / "page" / name).read_text(encoding="utf-8")
+    if html.count("/* look.css */") != 1:
+        raise SystemExit(f"{name} must name look.css once")
+    return html.replace("/* look.css */", (ROOT / "page" / LOOK).read_text(encoding="utf-8").strip())
 
 
 def newest_verdict() -> tuple[Path, str] | None:
@@ -208,7 +216,9 @@ PAGE_NEEDS = {"fmverify/api.py": ("verify", "verify_json", "bitcoin_heights"), "
 
 PAGES = ("index.html", "many.html", "anchors.html")
 MODULE = "common.mjs"
-PARTS = ("certificates.mjs", "company.mjs", "compare.mjs", "doc_text.py")  # what not every page uses
+PARTS = ("certificates.mjs", "company.mjs", "compare.mjs", "flow.mjs", "ring.mjs", "doc_text.py")  # what not every page uses
+LOOK = "look.css"  # the one look of every page, put into each page's own inline style
+ASSETS = ("icon.svg", "mona-sans.woff2", "LICENSE-mona-sans.txt")
 # The certificate the page offers as its example: one of the two the Ledger's public submission index lists.
 EXAMPLE = {"source": "verdicts/certificates/2026-10-17T2110Z/certificate.pdf", "file": "example-certificate.pdf",
            "name": "certificate.pdf"}
@@ -256,8 +266,10 @@ def notice(site: Path, info: dict, licence_texts: list[dict]) -> str:
     lines += [f"{info['wheel']['file']}", f"  fm-verify {wheel['version']}, {origin} (commit {fm['commit']}).",
               f"  Licence: {wheel['licence']}; its licence file is inside the wheel ({', '.join(wheel['files'])}).",
               f"  Source: {SOURCE}", ""]
-    lines += ["index.html, many.html, anchors.html, common.mjs, certificates.mjs, company.mjs, compare.mjs, doc_text.py, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
+    lines += ["index.html, many.html, anchors.html, common.mjs, certificates.mjs, company.mjs, compare.mjs, flow.mjs, ring.mjs, doc_text.py, icon.svg, anchors.json, example-certificate.pdf, site.json, csp.txt, _headers, NOTICE, SHA256SUMS",
               f"  This repository's own files, Apache-2.0. Source: {SOURCE}", ""]
+    lines += ["mona-sans.woff2", "  Mona Sans, copyright GitHub. Licence: SIL Open Font License 1.1; the text is LICENSE-mona-sans.txt.",
+              "  Source: https://github.com/github/mona-sans", ""]
     t = {x["file"]: x for x in licence_texts}
     lines += [", ".join(PYODIDE_FILES), f"  Pyodide {PYODIDE['version']}. Licence: {t['LICENSE-pyodide.txt']['licence']}, "
               f"as its npm package states; the text is LICENSE-pyodide.txt.",
@@ -313,8 +325,10 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--wheel needs --release")
     site: Path = a.site
     site.mkdir(parents=True, exist_ok=True)
-    pages = [(ROOT / "page" / name).read_text(encoding="utf-8") for name in PAGES]
-    for name in (*PAGES, MODULE, *PARTS):
+    pages = [page_text(name) for name in PAGES]
+    for name, html in zip(PAGES, pages):
+        (site / name).write_text(html, encoding="utf-8", newline="\n")
+    for name in (MODULE, *PARTS, *ASSETS):
         shutil.copyfile(ROOT / "page" / name, site / name)
     shutil.copyfile(ROOT / EXAMPLE["source"], site / EXAMPLE["file"])
     if (verdict := newest_verdict()) is None:

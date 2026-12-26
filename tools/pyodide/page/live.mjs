@@ -47,7 +47,7 @@ await run("the public certificate, against the real explorers", "/", async (page
   const count = await page.evaluate(async () => (await (await fetch("anchors.json")).json()).anchors.length);
   await page.waitForSelector("#plot svg");
   want(await page.locator("#plot [data-light]").count() === count, "the timeline does not draw every anchor in anchors.json");
-  await page.locator("#timeline figure").screenshot({ path: join(out, "timeline.png") });
+  await page.locator("#timeline").screenshot({ path: join(out, "timeline.png") });
   await page.click("#example");
   await page.waitForSelector("#given-certificate:not([hidden])");
   const v = await verdict(page, 120000);

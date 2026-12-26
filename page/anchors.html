@@ -5,57 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Anchors verifier | FundingMachine Verify</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#fbfbf9;--fg:#1d1d1b;--muted:#5d5d58;--line:#d9d8d2;--panel:#ffffff;--accent:#1f4f8a;--bad:#8a1f1f;--warn:#7a5200;--ok:#1d5e2e;--code:#f1f0ea}
-@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--muted:#a6a59e;--line:#3a3934;--panel:#1f1f1c;--accent:#8db7ee;--bad:#f0a0a0;--warn:#e8c070;--ok:#9fd8ad;--code:#2a2925}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:60rem;margin:0 auto;padding:1.5rem 1rem 4rem;overflow-wrap:anywhere}
-h1{font-size:1.6rem;line-height:1.25;margin:0 0 .5rem}
-h2{font-size:1.2rem;margin:2rem 0 .5rem}
-h3{font-size:1rem;margin:1.25rem 0 .25rem}
-p,li{max-width:46rem}
-.muted{color:var(--muted)}
-a{color:var(--accent)}
-code,pre,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem}
-code{background:var(--code);padding:0 .2em;border-radius:3px;overflow-wrap:anywhere}
-pre{background:var(--code);padding:.75rem;border-radius:6px;overflow-x:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-form,.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:1rem;margin:1rem 0}
-fieldset{border:1px solid var(--line);border-radius:6px;margin:1rem 0;padding:.5rem .75rem .75rem}
-legend{font-weight:600;padding:0 .25rem}
-label{display:block;margin:.35rem 0}
-input[type=text]{width:100%;font:inherit;font-family:ui-monospace,Menlo,Consolas,monospace;padding:.45rem .5rem;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg)}
-input[type=file]{max-width:100%}
-button{font:inherit;font-weight:600;padding:.55rem 1.1rem;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);cursor:pointer}
-button.secondary{background:transparent;color:var(--accent)}
-button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.outcome{border:2px solid var(--line);border-radius:8px;padding:1rem;margin:1rem 0}
-.outcome .word{font-size:1.6rem;font-weight:700;letter-spacing:.04em}
-.outcome.valid{border-color:var(--ok)}.outcome.invalid{border-color:var(--bad)}.outcome.indeterminate{border-color:var(--warn)}
-.status{font-weight:700;text-transform:uppercase;font-size:.8rem;letter-spacing:.05em}
-.status.fail{color:var(--bad)}.status.warn{color:var(--warn)}.status.pass{color:var(--ok)}
-.table{width:100%;border-collapse:collapse;font-size:.92rem}
-.table th,.table td{border-bottom:1px solid var(--line);padding:.35rem .4rem;text-align:left;vertical-align:top}
-.table td.mono{overflow-wrap:normal;white-space:nowrap}
-.scroll{overflow-x:auto}
-details{border-top:1px solid var(--line);padding:.35rem 0}
-summary{cursor:pointer}
+/* look.css */
 #log{max-height:14rem;overflow-y:auto}
-#log li{font-size:.9rem}
-iframe{width:100%;height:32rem;border:1px solid var(--line);border-radius:6px;background:#fff}
-.err{border:2px solid var(--bad);border-radius:8px;padding:1rem}
+form>label{display:block;margin:.5rem 0}
+input[type=text]{width:100%;font:14px ui-monospace,Menlo,Consolas,monospace;padding:.7rem .75rem;margin-top:.35rem;border:1px solid #aebed0;border-radius:7px;background:#fff;color:var(--fg)}
+.table td.mono{overflow-wrap:normal;white-space:nowrap}
 </style>
 </head>
 <body>
+<header class="site"><a class="logo" href="https://fundingmachine.ai/"><svg viewBox="0 0 35 32" fill="#184ce5" aria-hidden="true"><path d="M1 2H34L29 9H1ZM1 12.5H26.5L21.5 19.5H1ZM1 23H15.5L10.5 30H1Z"/><path d="M23 23H30L25 30H18Z" fill="#007d78"/></svg>FundingMachine <span>Verify</span></a>
+<nav aria-label="Site"><a href="./">Check a certificate</a><a href="many.html">Check many</a><a href="anchors.html" aria-current="page">Every anchor</a></nav>
+<a class="pilot" href="https://api.fundingmachine.ai/ledger/certify">Certify a document</a></header>
 <main>
-<p><a href="./">Check a certificate instead</a></p>
-<h1>Provenance Ledger anchors, verified in this browser</h1>
-<p>This page checks every anchor in the Provenance Ledger's public mirror, at a commit you name, with
+<div class="stage top">
+<div>
+<p class="where">Provenance Ledger anchors, verified in this browser</p>
+<h1>Check <em>every anchor</em> yourself</h1>
+<p class="lead">This page checks every anchor in the Provenance Ledger's public mirror, at a commit you name, with
 <a href="https://github.com/Korentsvit/fundingmachine-verify">fm-verify</a> running here in your browser. No server
 checks anything. It shows the verdict, the Bitcoin block headers the verdict relied on, and everything else it
 relied on. The command line gives the same verdict, and remains the proof.</p>
-
 <form id="form" novalidate>
   <label for="commit"><strong>Mirror commit</strong>: a 40-character commit of
     <a href="https://github.com/Korentsvit/fundingmachine-anchors">Korentsvit/fundingmachine-anchors</a></label>
@@ -97,24 +68,44 @@ relied on. The command line gives the same verdict, and remains the proof.</p>
   </details>
   <p><button type="submit" id="go" disabled>Loading the verifier</button></p>
 </form>
+</div>
+<figure class="ring" id="timeline" aria-label="Every anchor in the newest filed verdict">
+  <div id="plot"></div>
+  <div class="legend" id="legend"></div>
+  <p class="read" id="fig-read"></p>
+</figure>
+</div>
 
+<div class="wrap">
 <section aria-live="polite">
   <ol id="log"></ol>
 </section>
 
 <section id="result" hidden></section>
+</div>
 
-<footer class="panel" id="build">
+<div class="ruler">
+  <div class="clock"><button type="button" class="round" id="play" aria-label="Play the days"></button>
+    <div><strong id="fig-day">Loading</strong><span>The ring as it stood</span></div></div>
+  <div class="days"><p class="sum" id="fig-sum">Reading the anchors.</p><div id="fig-days"></div>
+    <input type="range" id="day" min="0" max="0" value="0" aria-label="Show anchors up to this day"></div>
+</div>
+
+<div class="wrap">
+
+</div>
+</main>
+<footer class="foot" id="build"><div class="wrap">
   <h2>This page</h2>
   <p class="muted" id="build-text">Reading the build.</p>
-</footer>
-</main>
+</div></footer>
 <script type="module">
 // The verifier runs here: Pyodide, cryptography and the fm-verify wheel, every file from this page's own origin
 // (site.json names them; common.mjs loads them). Fetched from elsewhere: the mirror's files, the Ledger's record and
 // the block headers, and only those, under the page's Content Security Policy.
 import { $, b64, bitcoinHeights, checkList, couldNotCheck, download, el, gatherHeaders, get, headerTable,
   installLine, listSection, loadVerifier, reportFrame, sha256, shippedRoots, showBuild, site, verifyFiles } from "./common.mjs";
+import { ring } from "./ring.mjs";
 const MIRROR = "https://raw.githubusercontent.com/Korentsvit/fundingmachine-anchors";
 const RECORD = "https://fundingmachine-ledger.vercel.app/api/anchors";
 const log = (text) => { $("log").append(el("li", { text })); $("log").scrollTop = 1e9; };
@@ -199,7 +190,7 @@ async function render(verdict, ctx) {
   out.hidden = false;
   out.append(el("h2", { text: "The verdict" }));
   const box = el("div", { class: `outcome ${verdict.outcome}` },
-    el("div", { class: "word", text: verdict.outcome.toUpperCase() }), el("p", { text: verdict.statement }),
+    el("div", { class: "word", text: verdict.outcome[0].toUpperCase() + verdict.outcome.slice(1) }), el("p", { text: verdict.statement }),
     el("p", { class: "muted", text: `Checked at ${verdict.checked_at} by this computer's clock, with fm-verify ${verdict.tool && verdict.tool.version}.` }));
   out.append(box);
   out.append(...listSection("Relied on", [
@@ -310,6 +301,8 @@ $("form").addEventListener("submit", async (ev) => {
     $("go").disabled = false;
   }
 });
+// The anchors as the newest filed verdict has them, beside the form (ring.mjs). It is not the check this page makes.
+await ring();
 </script>
 </body>
 </html>
