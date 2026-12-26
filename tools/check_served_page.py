@@ -27,7 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from vercel_config import headers as site_headers  # noqa: E402
 
-TYPES = {".mjs": "javascript", ".js": "javascript", ".wasm": "application/wasm", ".html": "text/html"}
+TYPES = {".mjs": "javascript", ".js": "javascript", ".wasm": "application/wasm", ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2"}
 
 
 def fetch(url: str) -> tuple[bytes, dict]:

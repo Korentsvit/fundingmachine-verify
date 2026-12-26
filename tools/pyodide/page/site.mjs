@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 
-const types = { ".html": "text/html", ".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm",
+const types = { ".html": "text/html", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".mjs": "text/javascript", ".js": "text/javascript", ".wasm": "application/wasm",
   ".json": "application/json", ".txt": "text/plain", ".zip": "application/zip", ".whl": "application/zip", ".pem": "text/plain",
   ".pdf": "application/pdf" };
 export const cors = { "Access-Control-Allow-Origin": "*" };

@@ -47,13 +47,24 @@ await run("the public certificate, against the real explorers", "/", async (page
   const count = await page.evaluate(async () => (await (await fetch("anchors.json")).json()).anchors.length);
   await page.waitForSelector("#plot svg");
   want(await page.locator("#plot [data-light]").count() === count, "the timeline does not draw every anchor in anchors.json");
+  const own = await page.evaluate(async () => {
+    const faces = await document.fonts.load('16px "Mona Sans"');
+    const icon = await new Promise((done) => {
+      const image = new Image();
+      image.onload = () => done(true);
+      image.onerror = () => done(false);
+      image.src = document.querySelector("link[rel=icon]").href;
+    });
+    return { faces: faces.length, loaded: faces.every((f) => f.status === "loaded"), used: getComputedStyle(document.body).fontFamily, icon };
+  });
+  want(own.faces > 0 && own.loaded && /^"?Mona Sans/.test(own.used) && own.icon, `the page's own typeface or icon did not load: ${JSON.stringify(own)}`);
   await page.locator("#timeline").screenshot({ path: join(out, "timeline.png") });
   await page.click("#example");
   await page.waitForSelector("#given-certificate:not([hidden])");
   const v = await verdict(page, 120000);
   want(v.outcome === "valid", `outcome ${v.outcome || v.error}`);
   await page.locator("#result").screenshot({ path: join(out, "certificate.png") });
-  return `${v.outcome}, ${count} lights in the timeline`;
+  return `${v.outcome}, ${count} anchors in the ring, the page's own typeface and icon loaded`;
 });
 await run("a certificate with its document and events, dropped in as a company would", "/#certificate", async (page, want) => {
   for (const [id, name] of [["certificate", "certificate.json"], ["document", "document.txt"], ["events", "events.json"]]) {
@@ -147,7 +158,7 @@ await run("signed with a passkey: the passkey's own signature checked", "/#certi
   await page.setInputFiles("#events", join(passkey, "events.json"));
   const v = await verdict(page, 120000);
   const said = await page.locator("#signing").count() ? await page.$eval("#signing", (h) => h.nextElementSibling.textContent) : "the page does not say how it was signed";
-  want(v.outcome === "valid" && /^A passkey signed it\./.test(said), `outcome ${v.outcome || v.error}: ${said}`);
+  want(v.outcome === "valid" && (v.checks || []).some((c) => c.id === "certificate.anchor_inclusion" && c.status === "pass") && /^A passkey signed it\./.test(said), `outcome ${v.outcome || v.error}: ${said}`);
   await page.click("#ask-key");
   await page.waitForFunction(() => /^(Yes|No)/.test(document.getElementById("key-answer").textContent), null, { timeout: 60000 });
   const key = await page.textContent("#key-answer");
