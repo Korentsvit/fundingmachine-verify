@@ -1,0 +1,48 @@
+VALID: did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV signed this record of how document 11f8770b-95b8-49d9-85e7-89bf759a79c4 (exported SHA-256 7a9481451ea41112ed4c4235e38e262bbfebdeafb6a5e093ab87d63d1c1c79ec) was written in this environment, signed at event 3 (5e1e61fa3970ffee45a91e8b7de96496809e51bf3892944eadfc0e25f01433de) on 2026-12-26T15:43:55.878Z. The sign event is in the issuer's signed hourly root cb75c3d4c815660e32d8690fc944e0b0b33b3755dc369f0cfeab658380c9fde7. That root is anchored. The time-stamping authority CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US (whose certificate chains to CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US, a root you trust) signed that the sha256 digest bb12eb136b556c97da6f0150b3c50331a0e9861c6307ed3c33cacad14cf35868 existed at 2026-12-26T16:04:06Z (no accuracy stated), under policy 2.16.840.1.114412.7.1. The time-stamping authority CN=Sectigo Public Time Stamping Signer R37,O=Sectigo Limited,ST=Greater London,C=GB (whose certificate chains to CN=USERTrust RSA Certification Authority,O=The USERTRUST Network,L=Jersey City,ST=New Jersey,C=US, a root you trust) signed that the sha256 digest bb12eb136b556c97da6f0150b3c50331a0e9861c6307ed3c33cacad14cf35868 existed at 2026-12-26T16:04:06Z (no accuracy stated), under policy 1.3.6.1.4.1.6449.2.1.1. No exported file was presented. The event chain up to the sign event follows the event contract and gives the certificate's authorship map.
+Subject: certificate urn:uuid:fd7ca152-286d-409e-8dc6-79783945b570 for document 11f8770b-95b8-49d9-85e7-89bf759a79c4
+
+Checks:
+  [pass] certificate.contract: contract ledger-certificate/v0.2
+  [pass] certificate.proof: signed by did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV (eddsa-jcs-2022), created 2026-12-26T17:09:35.770Z
+  [pass] certificate.scope_statement: the scope statement is present word for word
+      - as the certificate states it: This record shows how this document was written in this environment; it does not detect AI, certify originality, or prove what the author consulted elsewhere.
+  [pass] certificate.authorship_arithmetic: the authorship counts add up and every percentage follows from its counts (docs/AUTHORSHIP_MAP.md rounding)
+  [pass] certificate.signature_statement: the certificate states the meaning of its own signature and that it is not a qualified electronic signature, word for word
+      - signature_meaning: the signer confirms this record existed at this time.
+      - eidas_statement: This certificate is integrity evidence, not a qualified electronic signature under eIDAS.
+  [pass] certificate.meaning: the signature's stated meaning is authorship; no printed name is bound
+  [not_checked] certificate.file (optional): no exported file was presented
+      - the verdict is about the certificate, not about any file you hold
+  [pass] certificate.root_record: the issuer signed hourly root cb75c3d4c815660e32d8690fc944e0b0b33b3755dc369f0cfeab658380c9fde7 over 12 events for 2026-12-26T15:00:00.000Z to 2026-12-26T16:00:00.000Z
+  [pass] certificate.inclusion: the sign event 5e1e61fa3970ffee45a91e8b7de96496809e51bf3892944eadfc0e25f01433de is leaf 9 of 12 under that root
+  [pass] certificate.anchor_inclusion: the root record is under the anchored root bb12eb136b556c97da6f0150b3c50331a0e9861c6307ed3c33cacad14cf35868 (leaf 0 of 4, as the certificate states)
+  [pass] certificate.rfc3161.0: The time-stamping authority CN=DigiCert SHA256 RSA4096 Timestamp Responder 2026 1,O=DigiCert\, Inc.,C=US (whose certificate chains to CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US, a root you trust) signed that the sha256 digest bb12eb136b556c97da6f0150b3c50331a0e9861c6307ed3c33cacad14cf35868 existed at 2026-12-26T16:04:06Z (no accuracy stated), under policy 2.16.840.1.114412.7.1.
+  [pass] certificate.rfc3161.1: The time-stamping authority CN=Sectigo Public Time Stamping Signer R37,O=Sectigo Limited,ST=Greater London,C=GB (whose certificate chains to CN=USERTrust RSA Certification Authority,O=The USERTRUST Network,L=Jersey City,ST=New Jersey,C=US, a root you trust) signed that the sha256 digest bb12eb136b556c97da6f0150b3c50331a0e9861c6307ed3c33cacad14cf35868 existed at 2026-12-26T16:04:06Z (no accuracy stated), under policy 1.3.6.1.4.1.6449.2.1.1.
+  [not_checked] certificate.opentimestamps (optional): the OpenTimestamps proof could not be checked: The proof is well formed but its Bitcoin anchor could not be checked: it is still pending.
+      - ots.pending: a calendar (https://alice.btc.calendar.opentimestamps.org) promised a Bitcoin attestation for the commitment 6b2fe574c4291adcd7af7b479d6f341a635bc41d70c9dd4bd55746d62f2219ff1f00337d6f705bafcdd10549 that this proof does not yet hold
+      - ots.pending: a calendar (https://btc.calendar.catallaxy.com) promised a Bitcoin attestation for the commitment 6b2fe57401ac7e6488249e3559029252e2a8b838bcabeb3d9f1025aec78bc83961b5c81d57bb3b6edf0343e8 that this proof does not yet hold
+      - ots.pending: a calendar (https://finney.calendar.eternitywall.com) promised a Bitcoin attestation for the commitment 6b2fe574dcb45c226c66ea5b8964403059391ee2a435bda8aea7b3d9c2744c6cc73d3c08d1d5334cfc497247 that this proof does not yet hold
+      - ots.anchor: the proof holds no Bitcoin attestation yet
+  [pass] certificate.chain: the 3 events up to the sign event follow the event contract, and end in the certificate's sign event
+      - head 5e1e61fa3970ffee45a91e8b7de96496809e51bf3892944eadfc0e25f01433de
+      - first b8f8155e153ef2e13238de92cfde1f8f29804844046305539b7fbd8e8e28c8a9
+  [pass] certificate.authorship_map: the authorship map recomputed from the chain hashes to the certificate's map_sha256, and its figures are the certificate's
+  [pass] certificate.chain_statements: the certificate's document, sign event, sessions, tools and evidence are what the chain records
+  [pass] certificate.signing: a passkey signed this very sign event, and its signature verifies
+      - the signer used a passkey, a PIN, fingerprint or the like that unlocked the passkey
+      - the passkey's signature covers the document's place in the chain, the exported file's hash, the meaning and the signer's id
+      - the browser gave the web address 'https://live-check.example'; it is reported and not judged
+      - it does not show which person holds the passkey: the company answers for having given it to the right one
+
+Relied on:
+  - did:key:z6MkvSSfoutLxoGFajgv5pbyTvQgnVtdFhQda8K2rsiymWpV is the tenant's signing key: the certificate names it, nothing outside it vouches for it
+  - CN=DigiCert Trusted Root G4,OU=www.digicert.com,O=DigiCert Inc,C=US (SHA-256 552f7bdcf1a7af9e6ce672017f4f12abf77240c78e761ac203d1d9d20ac89988) is the time-stamping authority's root: compare the fingerprint with the authority's own publication
+  - the authority's certificates were not revoked for key compromise
+  - CN=USERTrust RSA Certification Authority,O=The USERTRUST Network,L=Jersey City,ST=New Jersey,C=US (SHA-256 e793c9b02fd8aa13e21c31228accb08119643b749c898964b1746d46c3d4cbd2) is the time-stamping authority's root: compare the fingerprint with the authority's own publication
+
+Does not establish:
+  - that the document was written by any particular person, or that it was not written with AI assistance elsewhere
+  - that the document's content is true, original, or what its author read elsewhere
+  - anything about writing outside this environment: the record shows how the document was written in it
+
+fm-verify 0.7.0, checked at 2026-12-26T17:16:07Z
